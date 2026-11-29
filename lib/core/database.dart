@@ -1,0 +1,448 @@
+import 'package:sqflite/sqflite.dart';
+import 'package:path/path.dart';
+
+class DatabaseHelper {
+  static final DatabaseHelper instance = DatabaseHelper._init();
+  static Database? _database;
+  DatabaseHelper._init();
+
+  Future<Database> get database async {
+    if (_database != null) return _database!;
+    _database = await _initDB('ank.db');
+    return _database!;
+  }
+
+  Future<Database> _initDB(String fileName) async {
+    final dbPath = await getDatabasesPath();
+    final path   = join(dbPath, fileName);
+    return await openDatabase(
+      path,
+      version:   7,
+      onCreate:  _createDB,
+      onUpgrade: _upgradeDB,
+    );
+  }
+
+  Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      try { await db.execute('ALTER TABLE articles ADD COLUMN photo TEXT'); } catch (_) {}
+      try { await db.execute('ALTER TABLE clients ADD COLUMN solde_credit REAL DEFAULT 0'); } catch (_) {}
+      try { await db.execute('ALTER TABLE ventes ADD COLUMN remise REAL DEFAULT 0'); } catch (_) {}
+    }
+    if (oldVersion < 3) {
+      try {
+        await db.execute(
+            "ALTER TABLE mouvements_stock ADD COLUMN date_mouv TEXT DEFAULT (datetime('now'))");
+      } catch (_) {}
+    }
+    if (oldVersion < 4) {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS conditionnements (
+          id           INTEGER PRIMARY KEY AUTOINCREMENT,
+          article_id   INTEGER NOT NULL,
+          nom          TEXT NOT NULL,
+          facteur      REAL NOT NULL DEFAULT 1,
+          prix_vente   REAL DEFAULT 0,
+          est_defaut   INTEGER DEFAULT 0,
+          created_at   TEXT DEFAULT (datetime('now')),
+          FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE
+        )
+      ''');
+      try { await db.execute('ALTER TABLE lignes_vente ADD COLUMN facteur REAL DEFAULT 1'); } catch (_) {}
+      try { await db.execute("ALTER TABLE lignes_vente ADD COLUMN conditionnement_nom TEXT DEFAULT 'unité'"); } catch (_) {}
+      try { await db.execute('ALTER TABLE lignes_vente ADD COLUMN quantite_base REAL DEFAULT 0'); } catch (_) {}
+    }
+    if (oldVersion < 5) {
+      try {
+        await db.execute(
+            "ALTER TABLE mouvements_stock ADD COLUMN date_mouv TEXT DEFAULT (datetime('now'))");
+      } catch (_) {}
+    }
+    if (oldVersion < 6) {
+      try {
+        await db.execute(
+            "ALTER TABLE mouvements_stock ADD COLUMN date_mouv TEXT DEFAULT (datetime('now'))");
+      } catch (_) {}
+    }
+    if (oldVersion < 7) {
+      try {
+        await db.execute('''
+          CREATE TABLE IF NOT EXISTS mouvements_stock_new (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            article_id INTEGER NOT NULL,
+            type       TEXT NOT NULL,
+            quantite   REAL NOT NULL,
+            motif      TEXT,
+            date_mouv  TEXT DEFAULT (datetime('now')),
+            FOREIGN KEY (article_id) REFERENCES articles(id)
+          )
+        ''');
+        await db.execute('''
+          INSERT INTO mouvements_stock_new
+            (id, article_id, type, quantite, motif, date_mouv)
+          SELECT id, article_id, type, quantite, motif, datetime('now')
+          FROM mouvements_stock
+        ''');
+        await db.execute('DROP TABLE mouvements_stock');
+        await db.execute('ALTER TABLE mouvements_stock_new RENAME TO mouvements_stock');
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _createDB(Database db, int version) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nom TEXT NOT NULL, description TEXT,
+      created_at TEXT DEFAULT (datetime('now')))''');
+
+    await db.execute('''CREATE TABLE IF NOT EXISTS unites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nom TEXT NOT NULL, categorie_id INTEGER, prix REAL DEFAULT 0,
+      FOREIGN KEY (categorie_id) REFERENCES categories(id))''');
+
+    await db.execute('''CREATE TABLE IF NOT EXISTS articles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nom TEXT NOT NULL, reference TEXT,
+      categorie_id INTEGER, unite_id INTEGER,
+      quantite REAL DEFAULT 0, seuil_alerte INTEGER DEFAULT 5,
+      prix_achat REAL DEFAULT 0, prix_vente REAL DEFAULT 0,
+      photo TEXT,
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (categorie_id) REFERENCES categories(id),
+      FOREIGN KEY (unite_id) REFERENCES unites(id))''');
+
+    await db.execute('''CREATE TABLE IF NOT EXISTS clients (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nom TEXT NOT NULL, telephone TEXT, email TEXT, adresse TEXT,
+      solde_credit REAL DEFAULT 0, statut TEXT DEFAULT 'actif',
+      created_at TEXT DEFAULT (datetime('now')))''');
+
+    await db.execute('''CREATE TABLE IF NOT EXISTS ventes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      client_id INTEGER, total REAL NOT NULL, remise REAL DEFAULT 0,
+      montant_paye REAL DEFAULT 0, mode_paiement TEXT DEFAULT 'especes',
+      statut TEXT DEFAULT 'payee',
+      date_vente TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (client_id) REFERENCES clients(id))''');
+
+    await db.execute('''CREATE TABLE IF NOT EXISTS lignes_vente (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      vente_id INTEGER NOT NULL, article_id INTEGER NOT NULL,
+      quantite REAL NOT NULL, prix_unitaire REAL NOT NULL,
+      remise REAL DEFAULT 0,
+      facteur REAL DEFAULT 1,
+      conditionnement_nom TEXT DEFAULT 'unité',
+      quantite_base REAL DEFAULT 0,
+      FOREIGN KEY (vente_id) REFERENCES ventes(id),
+      FOREIGN KEY (article_id) REFERENCES articles(id))''');
+
+    // ✅ Table conservée pour compatibilité DB existante — plus utilisée en UI
+    await db.execute('''CREATE TABLE IF NOT EXISTS mouvements_stock (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      article_id INTEGER NOT NULL, type TEXT NOT NULL,
+      quantite REAL NOT NULL, motif TEXT,
+      date_mouv TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (article_id) REFERENCES articles(id))''');
+
+    await db.execute('''CREATE TABLE IF NOT EXISTS notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      titre TEXT NOT NULL, contenu TEXT, rappel_date TEXT,
+      actif INTEGER DEFAULT 1,
+      created_at TEXT DEFAULT (datetime('now')))''');
+
+    await db.execute('''CREATE TABLE IF NOT EXISTS conditionnements (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      article_id   INTEGER NOT NULL,
+      nom          TEXT NOT NULL,
+      facteur      REAL NOT NULL DEFAULT 1,
+      prix_vente   REAL DEFAULT 0,
+      est_defaut   INTEGER DEFAULT 0,
+      created_at   TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE
+    )''');
+  }
+
+  // ════════ ARTICLES ════════
+  Future<List<Map<String, dynamic>>> getArticles({String? search}) async {
+    final db = await database;
+    if (search != null && search.isNotEmpty) {
+      return db.rawQuery('''
+        SELECT a.*, c.nom as categorie_nom, u.nom as unite_nom
+        FROM articles a
+        LEFT JOIN categories c ON a.categorie_id = c.id
+        LEFT JOIN unites     u ON a.unite_id     = u.id
+        WHERE a.nom LIKE ? OR a.reference LIKE ?
+        ORDER BY a.nom
+      ''', ['%$search%', '%$search%']);
+    }
+    return db.rawQuery('''
+      SELECT a.*, c.nom as categorie_nom, u.nom as unite_nom
+      FROM articles a
+      LEFT JOIN categories c ON a.categorie_id = c.id
+      LEFT JOIN unites     u ON a.unite_id     = u.id
+      ORDER BY a.nom
+    ''');
+  }
+
+  Future<int>  insertArticle(Map<String, dynamic> d) async =>
+      (await database).insert('articles', d);
+  Future<void> updateArticle(int id, Map<String, dynamic> d) async =>
+      (await database).update('articles', d, where: 'id=?', whereArgs: [id]);
+  Future<void> deleteArticle(int id) async =>
+      (await database).delete('articles', where: 'id=?', whereArgs: [id]);
+
+  Future<int> importArticlesBatch(List<Map<String, dynamic>> articles) async {
+    final db     = await database;
+    int inserted = 0;
+    final batch  = db.batch();
+    for (final art in articles) {
+      final ex = await db.query('articles',
+          where: 'nom=?', whereArgs: [art['nom']], limit: 1);
+      if (ex.isEmpty) { batch.insert('articles', art); inserted++; }
+      else            { batch.update('articles', art, where: 'nom=?', whereArgs: [art['nom']]); }
+    }
+    await batch.commit(noResult: true);
+    return inserted;
+  }
+
+  // ════════ CONDITIONNEMENTS ════════
+  Future<List<Map<String, dynamic>>> getConditionnements(int articleId) async =>
+      (await database).query(
+        'conditionnements',
+        where:     'article_id = ?',
+        whereArgs: [articleId],
+        orderBy:   'facteur DESC',
+      );
+
+  Future<Map<String, dynamic>?> getConditionnementDefaut(int articleId) async {
+    final db  = await database;
+    final res = await db.query(
+      'conditionnements',
+      where:     'article_id = ? AND est_defaut = 1',
+      whereArgs: [articleId],
+      limit:     1,
+    );
+    return res.isEmpty ? null : res.first;
+  }
+
+  Future<int> insertConditionnement(Map<String, dynamic> d) async {
+    final db = await database;
+    if ((d['est_defaut'] ?? 0) == 1) {
+      await db.update('conditionnements', {'est_defaut': 0},
+          where: 'article_id = ?', whereArgs: [d['article_id']]);
+    }
+    return db.insert('conditionnements', d);
+  }
+
+  Future<void> updateConditionnement(int id, Map<String, dynamic> d) async {
+    final db = await database;
+    if ((d['est_defaut'] ?? 0) == 1) {
+      await db.update('conditionnements', {'est_defaut': 0},
+          where: 'article_id = ?', whereArgs: [d['article_id']]);
+    }
+    await db.update('conditionnements', d, where: 'id=?', whereArgs: [id]);
+  }
+
+  Future<void> deleteConditionnement(int id) async =>
+      (await database).delete('conditionnements', where: 'id=?', whereArgs: [id]);
+
+  // ════════ CATÉGORIES ════════
+  Future<List<Map<String, dynamic>>> getCategories() async =>
+      (await database).query('categories', orderBy: 'nom');
+  Future<int>  insertCategorie(Map<String, dynamic> d) async =>
+      (await database).insert('categories', d);
+  Future<void> updateCategorie(int id, Map<String, dynamic> d) async =>
+      (await database).update('categories', d, where: 'id=?', whereArgs: [id]);
+  Future<void> deleteCategorie(int id) async =>
+      (await database).delete('categories', where: 'id=?', whereArgs: [id]);
+
+  // ════════ UNITÉS ════════
+  Future<List<Map<String, dynamic>>> getUnites({int? categorieId}) async {
+    final db = await database;
+    if (categorieId != null) {
+      return db.query('unites',
+          where: 'categorie_id=?', whereArgs: [categorieId], orderBy: 'nom');
+    }
+    return db.query('unites', orderBy: 'nom');
+  }
+  Future<List<Map<String, dynamic>>> getUnitesByCategorie(int id) =>
+      getUnites(categorieId: id);
+  Future<int>  insertUnite(Map<String, dynamic> d) async =>
+      (await database).insert('unites', d);
+  Future<void> updateUnite(int id, Map<String, dynamic> d) async =>
+      (await database).update('unites', d, where: 'id=?', whereArgs: [id]);
+  Future<void> deleteUnite(int id) async =>
+      (await database).delete('unites', where: 'id=?', whereArgs: [id]);
+
+  // ════════ CLIENTS ════════
+  Future<List<Map<String, dynamic>>> getClients({String? search}) async {
+    final db = await database;
+    if (search != null && search.isNotEmpty) {
+      return db.query('clients',
+          where:     'nom LIKE ? OR telephone LIKE ?',
+          whereArgs: ['%$search%', '%$search%'],
+          orderBy:   'nom');
+    }
+    return db.query('clients', orderBy: 'nom');
+  }
+  Future<int>  insertClient(Map<String, dynamic> d) async =>
+      (await database).insert('clients', d);
+  Future<void> updateClient(int id, Map<String, dynamic> d) async =>
+      (await database).update('clients', d, where: 'id=?', whereArgs: [id]);
+  Future<void> deleteClient(int id) async =>
+      (await database).delete('clients', where: 'id=?', whereArgs: [id]);
+
+  Future<void> payerCredit(int clientId, double montant) async {
+    final db = await database;
+    final c  = await db.query('clients',
+        where: 'id=?', whereArgs: [clientId], limit: 1);
+    if (c.isEmpty) return;
+    final actuel = (c.first['solde_credit'] as num?)?.toDouble() ?? 0;
+    await db.update('clients',
+        {'solde_credit': (actuel - montant).clamp(0.0, double.infinity)},
+        where: 'id=?', whereArgs: [clientId]);
+  }
+
+  Future<void> ajouterCredit(int clientId, double montant) async {
+    final db = await database;
+    final c  = await db.query('clients',
+        where: 'id=?', whereArgs: [clientId], limit: 1);
+    if (c.isEmpty) return;
+    final actuel = (c.first['solde_credit'] as num?)?.toDouble() ?? 0;
+    await db.update('clients', {'solde_credit': actuel + montant},
+        where: 'id=?', whereArgs: [clientId]);
+  }
+
+  Future<List<Map<String, dynamic>>> getClientsCredit() async =>
+      (await database).rawQuery('''
+        SELECT c.*, MAX(v.date_vente) as derniere_vente
+        FROM clients c
+        LEFT JOIN ventes v ON v.client_id = c.id AND v.statut = 'credit'
+        WHERE c.solde_credit > 0
+        GROUP BY c.id ORDER BY c.solde_credit DESC
+      ''');
+
+  Future<List<Map<String, dynamic>>> getTopClients({int limit = 10}) async =>
+      (await database).rawQuery('''
+        SELECT c.nom, COUNT(v.id) as nb_achats, SUM(v.total) as total_achats
+        FROM clients c JOIN ventes v ON v.client_id = c.id
+        GROUP BY c.id ORDER BY total_achats DESC LIMIT ?
+      ''', [limit]);
+
+  // ════════ VENTES ════════
+  Future<List<Map<String, dynamic>>> getVentes({
+    String? dateDebut, String? dateFin,
+  }) async {
+    final db     = await database;
+    String where = '';
+    final args   = <dynamic>[];
+    if (dateDebut != null) { where += ' AND v.date_vente >= ?'; args.add(dateDebut); }
+    if (dateFin   != null) { where += ' AND v.date_vente <= ?'; args.add('$dateFin 23:59:59'); }
+    return db.rawQuery('''
+      SELECT v.*, c.nom as client_nom FROM ventes v
+      LEFT JOIN clients c ON v.client_id = c.id
+      WHERE 1=1 $where ORDER BY v.date_vente DESC
+    ''', args);
+  }
+
+  Future<int> insertVente(
+      Map<String, dynamic> vente,
+      List<Map<String, dynamic>> lignes,
+      ) async {
+    final db      = await database;
+    final venteId = await db.insert('ventes', vente);
+
+    for (final ligne in lignes) {
+      final l         = Map<String, dynamic>.from(ligne);
+      final facteur   = (l['facteur'] as num?)?.toDouble() ?? 1.0;
+      final qteVendue = (l['quantite'] as num).toDouble();
+      final qteBase   = qteVendue * facteur;
+      final condNom   = l['conditionnement_nom'] ?? 'unité';
+
+      l['vente_id']            = venteId;
+      l['facteur']             = facteur;
+      l['conditionnement_nom'] = condNom;
+      l['quantite_base']       = qteBase;
+
+      await db.insert('lignes_vente', l);
+      // ✅ Plus de mise à jour du stock ni d'insertion mouvements_stock
+    }
+
+    if (vente['statut'] == 'credit' && vente['client_id'] != null) {
+      final reste = (vente['total'] as num).toDouble() -
+          (vente['montant_paye'] as num).toDouble();
+      if (reste > 0) await ajouterCredit(vente['client_id'], reste);
+    }
+
+    return venteId;
+  }
+
+  Future<List<Map<String, dynamic>>> getLignesVente(int venteId) async =>
+      (await database).rawQuery('''
+        SELECT lv.*, a.nom as article_nom, u.nom as unite_nom
+        FROM lignes_vente lv
+        LEFT JOIN articles a ON lv.article_id = a.id
+        LEFT JOIN unites   u ON a.unite_id    = u.id
+        WHERE lv.vente_id = ?
+      ''', [venteId]);
+
+  Future<List<Map<String, dynamic>>> getHistoriqueVentesArticle(
+      int articleId, {int jours = 30}) async =>
+      (await database).rawQuery('''
+      SELECT date(v.date_vente) as jour, SUM(lv.quantite) as qte
+      FROM lignes_vente lv JOIN ventes v ON lv.vente_id = v.id
+      WHERE lv.article_id = ?
+        AND v.date_vente >= date('now', '-$jours days')
+      GROUP BY date(v.date_vente) ORDER BY jour
+    ''', [articleId]);
+
+  // ════════ NOTES ════════
+  Future<List<Map<String, dynamic>>> getNotes() async =>
+      (await database).query('notes', orderBy: 'created_at DESC');
+  Future<int>  insertNote(Map<String, dynamic> d) async =>
+      (await database).insert('notes', d);
+  Future<void> updateNote(int id, Map<String, dynamic> d) async =>
+      (await database).update('notes', d, where: 'id=?', whereArgs: [id]);
+  Future<void> deleteNote(int id) async =>
+      (await database).delete('notes', where: 'id=?', whereArgs: [id]);
+
+  // ════════ DASHBOARD ════════
+  Future<Map<String, dynamic>> getDashboardStats() async {
+    final db        = await database;
+    final caJour    = await db.rawQuery(
+        "SELECT COALESCE(SUM(total),0) as ca FROM ventes WHERE date(date_vente)=date('now')");
+    final caSemaine = await db.rawQuery(
+        "SELECT COALESCE(SUM(total),0) as ca FROM ventes WHERE date_vente>=date('now','-7 days')");
+    final caMois    = await db.rawQuery(
+        "SELECT COALESCE(SUM(total),0) as ca FROM ventes WHERE strftime('%Y-%m',date_vente)=strftime('%Y-%m','now')");
+    final nbFact    = await db.rawQuery(
+        "SELECT COUNT(*) as nb FROM ventes WHERE date(date_vente)=date('now')");
+    final nbArt     = await db.rawQuery('SELECT COUNT(*) as nb FROM articles');
+    final nbCli     = await db.rawQuery('SELECT COUNT(*) as nb FROM clients');
+    final ventesJ   = await db.rawQuery("""
+      SELECT date(date_vente) as jour, COALESCE(SUM(total),0) as total
+      FROM ventes WHERE date_vente>=date('now','-7 days')
+      GROUP BY date(date_vente) ORDER BY jour
+    """);
+    final topProd   = await db.rawQuery("""
+      SELECT a.nom,
+             SUM(lv.quantite) as qte_vendue,
+             SUM(lv.quantite * lv.prix_unitaire) as ca
+      FROM lignes_vente lv
+      JOIN articles a ON lv.article_id = a.id
+      JOIN ventes   v ON lv.vente_id   = v.id
+      WHERE strftime('%Y-%m', v.date_vente) = strftime('%Y-%m','now')
+      GROUP BY a.id ORDER BY qte_vendue DESC LIMIT 5
+    """);
+    return {
+      'ca_jour':         caJour.first['ca'],
+      'ca_semaine':      caSemaine.first['ca'],
+      'ca_mois':         caMois.first['ca'],
+      'nb_factures':     nbFact.first['nb'],
+      'nb_articles':     nbArt.first['nb'],
+      'nb_clients':      nbCli.first['nb'],
+      'ventes_par_jour': ventesJ,
+      'top_produits':    topProd,
+    };
+  }
+}

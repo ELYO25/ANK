@@ -1,0 +1,74 @@
+class Vente {
+  final int?    id;
+  final int?    clientId;
+  final String? clientNom;
+  final double  total;
+  final double  remise;
+  final double  montantPaye;
+  final String  modePaiement;
+  final String  statut;
+  final String? dateVente;
+
+  const Vente({
+    this.id,
+    this.clientId,
+    this.clientNom,
+    required this.total,
+    this.remise       = 0,
+    this.montantPaye  = 0,
+    this.modePaiement = 'especes',
+    this.statut       = 'payee',
+    this.dateVente,
+  });
+
+  factory Vente.fromMap(Map<String, dynamic> map) {
+    return Vente(
+      id:           map['id']           as int?,
+      clientId:     map['client_id']    as int?,
+      clientNom:    map['client_nom']   as String?,
+      total:        (map['total']        as num?)?.toDouble() ?? 0,
+      remise:       (map['remise']       as num?)?.toDouble() ?? 0,
+      montantPaye:  (map['montant_paye'] as num?)?.toDouble() ?? 0,
+      modePaiement: map['mode_paiement'] as String? ?? 'especes',
+      statut:       map['statut']        as String? ?? 'payee',
+      dateVente:    map['date_vente']    as String?,
+    );
+  }
+
+  bool   get estCredit   => statut == 'credit';
+  double get resteAPayer => (total - montantPaye).clamp(0, double.infinity);
+}
+
+class LigneVente {
+  final int?    id;
+  final int     venteId;
+  final int     articleId;
+  final String? articleNom;
+  final double  quantite;
+  final double  prixUnitaire;
+  final double  remise;
+
+  const LigneVente({
+    this.id,
+    required this.venteId,
+    required this.articleId,
+    this.articleNom,
+    required this.quantite,
+    required this.prixUnitaire,
+    this.remise = 0,
+  });
+
+  factory LigneVente.fromMap(Map<String, dynamic> map) {
+    return LigneVente(
+      id:           map['id']            as int?,
+      venteId:      map['vente_id']      as int? ?? 0,
+      articleId:    map['article_id']    as int? ?? 0,
+      articleNom:   map['article_nom']   as String?,
+      quantite:     (map['quantite']     as num?)?.toDouble() ?? 0,
+      prixUnitaire: (map['prix_unitaire'] as num?)?.toDouble() ?? 0,
+      remise:       (map['remise']        as num?)?.toDouble() ?? 0,
+    );
+  }
+
+  double get sousTotal => quantite * prixUnitaire * (1 - remise / 100);
+}

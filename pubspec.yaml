@@ -1,0 +1,77 @@
+name: ank
+description: Application de Gestion Commerciale ANK
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # ── Base de données ──────────────────────────────────────────
+  sqflite: ^2.3.2
+  path: ^1.9.0
+
+  # ── UI & Graphiques ──────────────────────────────────────────
+  fl_chart: ^0.68.0
+  cupertino_icons: ^1.0.8
+
+  # ── Internationalisation ─────────────────────────────────────
+  intl: ^0.20.2
+
+  # ── PDF & Impression ─────────────────────────────────────────
+  pdf: ^3.11.0
+  printing: ^5.13.1
+
+  # ── Images ───────────────────────────────────────────────────
+  image_picker: ^1.1.2
+
+  # ── Import Excel ─────────────────────────────────────────────
+  excel: ^4.0.6
+  file_picker: ^8.0.0+1
+  share_plus: ^7.2.0  # Pour partager les fichiers
+  path_provider: ^2.1.0  # Pour accéder aux répertoires
+
+  # ── Notifications & Rappels ──────────────────────────────────
+  flutter_local_notifications: ^17.2.4
+  timezone: ^0.9.4
+
+  # ── Icône & Splash ───────────────────────────────────────────
+  flutter_launcher_icons: ^0.13.1
+  flutter_native_splash: ^2.4.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+# ── Configuration icône de l'app ─────────────────────────────
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/images/logo.png"
+  adaptive_icon_background: "#172B4D"
+  adaptive_icon_foreground: "assets/images/logo.png"
+  min_sdk_android: 21
+
+# ── Configuration splash screen ──────────────────────────────
+flutter_native_splash:
+  color: "#172B4D"
+  image: assets/images/logo.png
+  android: true
+  ios: false
+  android_12:
+    color: "#172B4D"
+    image: assets/images/logo.png
+
+# ── Flutter ──────────────────────────────────────────────────
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/data/dist.txt
+    - assets/images/logo.png
+    - assets/images/
