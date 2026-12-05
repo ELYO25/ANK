@@ -80,12 +80,11 @@ class _SalairesScreenState extends State<SalairesScreen> {
               textCapitalization: TextCapitalization.words,
               decoration: const InputDecoration(labelText: 'Nom'),
             ),
-            if (e == null)
-              TextField(
-                controller: salaire,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Salaire (Ar)'),
-              ),
+            TextField(
+              controller: salaire,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Salaire (Ar)'),
+            ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
               icon: const Icon(Icons.event_rounded),
@@ -113,7 +112,7 @@ class _SalairesScreenState extends State<SalairesScreen> {
       ),
     );
     if (ok != true) return;
-    if (nom.text.trim().isEmpty || (e == null && _num(salaire.text) <= 0)) {
+    if (nom.text.trim().isEmpty || _num(salaire.text) <= 0) {
       if (mounted) {
         showArgonSnackbar(context, 'Nom et salaire obligatoires', isError: true);
       }
@@ -127,6 +126,11 @@ class _SalairesScreenState extends State<SalairesScreen> {
       await _db.insertEmploye({...data, 'salaire': _num(salaire.text)});
     } else {
       await _db.updateEmploye(e['id'] as int, data);
+      final ancien  = (e['salaire'] as num).toDouble();
+      final nouveau = _num(salaire.text);
+      if (nouveau != ancien) {
+        await _db.augmenterSalaire(e['id'] as int, ancien, nouveau);
+      }
     }
     _load();
   }
@@ -308,14 +312,15 @@ class _SalairesScreenState extends State<SalairesScreen> {
           ? ArgonColors.warning
           : ArgonColors.success;
 
-  Future<void> _archiver(Map<String, dynamic> e) async {
+  Future<void> _supprimer(Map<String, dynamic> e) async {
+    final solde = (e['solde'] as num).toDouble();
     final ok = await showArgonConfirm(context,
-        title: 'Retirer ${e['nom']}',
-        message: 'L\'employé n\'apparaîtra plus dans la liste. '
-            'Son compte reste conservé.',
-        confirmLabel: 'Retirer');
+        title: 'Supprimer ${e['nom']}',
+        message: 'Le compte, les paies et les signatures de cet employé '
+            'seront effacés définitivement.'
+            '${solde.abs() > 0.5 ? '\n\n⚠️ ${_libelleSolde(solde)}' : ''}');
     if (ok != true) return;
-    await _db.archiverEmploye(e['id'] as int);
+    await _db.supprimerEmploye(e['id'] as int);
     _load();
   }
 
@@ -515,15 +520,15 @@ class _SalairesScreenState extends State<SalairesScreen> {
               case 'avance':  _avance(e);          break;
               case 'compte':  _voirCompte(e);      break;
               case 'edit':    _formEmploye(e);     break;
-              case 'archive': _archiver(e);        break;
+              case 'delete':  _supprimer(e);       break;
             }
           },
           itemBuilder: (_) => const [
             PopupMenuItem(value: 'aug', child: Text('Augmenter le salaire')),
             PopupMenuItem(value: 'avance', child: Text('Donner une avance')),
             PopupMenuItem(value: 'compte', child: Text('Voir le compte')),
-            PopupMenuItem(value: 'edit', child: Text('Modifier')),
-            PopupMenuItem(value: 'archive', child: Text('Retirer')),
+            PopupMenuItem(value: 'edit', child: Text('Modifier (nom, date, salaire)')),
+            PopupMenuItem(value: 'delete', child: Text('Supprimer')),
           ],
         ),
       ]),
