@@ -17,7 +17,7 @@ class DatabaseHelper {
     final path   = join(dbPath, fileName);
     return await openDatabase(
       path,
-      version:   7,
+      version:   8,
       onCreate:  _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -87,6 +87,7 @@ class DatabaseHelper {
         await db.execute('ALTER TABLE mouvements_stock_new RENAME TO mouvements_stock');
       } catch (_) {}
     }
+    if (oldVersion < 8) await _createSalaireTables(db);
   }
 
   Future<void> _createDB(Database db, int version) async {
@@ -160,6 +161,41 @@ class DatabaseHelper {
       created_at   TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE
     )''');
+
+    await _createSalaireTables(db);
+  }
+
+  Future<void> _createSalaireTables(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS employes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nom TEXT NOT NULL, date_embauche TEXT NOT NULL,
+      salaire REAL NOT NULL DEFAULT 0, actif INTEGER DEFAULT 1,
+      created_at TEXT DEFAULT (datetime('now')))''');
+
+    await db.execute('''CREATE TABLE IF NOT EXISTS employes_salaire_hist (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employe_id INTEGER NOT NULL,
+      ancien_salaire REAL NOT NULL, nouveau_salaire REAL NOT NULL,
+      date_modif TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (employe_id) REFERENCES employes(id))''');
+
+    await db.execute('''CREATE TABLE IF NOT EXISTS paies (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employe_id INTEGER NOT NULL, mois TEXT NOT NULL,
+      salaire REAL NOT NULL, montant_remis REAL NOT NULL DEFAULT 0,
+      signature BLOB, statut TEXT DEFAULT 'signe',
+      date_signature TEXT DEFAULT (datetime('now')),
+      date_validation TEXT,
+      UNIQUE (employe_id, mois),
+      FOREIGN KEY (employe_id) REFERENCES employes(id))''');
+
+    // montant > 0 : l'entreprise doit à l'employé ; < 0 : l'employé doit
+    await db.execute('''CREATE TABLE IF NOT EXISTS compte_employe (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employe_id INTEGER NOT NULL, mois TEXT,
+      type TEXT NOT NULL, montant REAL NOT NULL, note TEXT,
+      date_op TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (employe_id) REFERENCES employes(id))''');
   }
 
   // ════════ ARTICLES ════════
@@ -395,6 +431,94 @@ class DatabaseHelper {
         AND v.date_vente >= date('now', '-$jours days')
       GROUP BY date(v.date_vente) ORDER BY jour
     ''', [articleId]);
+
+  // ════════ SALAIRES ════════
+  Future<List<Map<String, dynamic>>> getEmployes() async =>
+      (await database).rawQuery('''
+        SELECT e.*, COALESCE((SELECT SUM(montant) FROM compte_employe
+                              WHERE employe_id = e.id), 0) AS solde
+        FROM employes e WHERE e.actif = 1 ORDER BY e.nom
+      ''');
+
+  Future<int> insertEmploye(Map<String, dynamic> d) async =>
+      (await database).insert('employes', d);
+
+  Future<void> updateEmploye(int id, Map<String, dynamic> d) async =>
+      (await database).update('employes', d, where: 'id=?', whereArgs: [id]);
+
+  Future<void> archiverEmploye(int id) async =>
+      updateEmploye(id, {'actif': 0});
+
+  Future<void> augmenterSalaire(int id, double ancien, double nouveau) async {
+    final db = await database;
+    await db.transaction((t) async {
+      await t.update('employes', {'salaire': nouveau},
+          where: 'id=?', whereArgs: [id]);
+      await t.insert('employes_salaire_hist', {
+        'employe_id': id, 'ancien_salaire': ancien, 'nouveau_salaire': nouveau,
+      });
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> getHistoriqueSalaire(int id) async =>
+      (await database).query('employes_salaire_hist',
+          where: 'employe_id=?', whereArgs: [id], orderBy: 'id DESC');
+
+  Future<void> ajouterAvance(int employeId, double montant, String mois,
+      String? note) async =>
+      (await database).insert('compte_employe', {
+        'employe_id': employeId, 'mois': mois, 'type': 'avance',
+        'montant': -montant, 'note': note,
+      });
+
+  Future<List<Map<String, dynamic>>> getCompteEmploye(int id) async =>
+      (await database).query('compte_employe',
+          where: 'employe_id=?', whereArgs: [id], orderBy: 'id DESC');
+
+  Future<double> getSoldeEmploye(int id) async {
+    final r = await (await database).rawQuery(
+        'SELECT COALESCE(SUM(montant),0) AS s FROM compte_employe '
+        'WHERE employe_id=?', [id]);
+    return (r.first['s'] as num).toDouble();
+  }
+
+  Future<List<Map<String, dynamic>>> getPaiesMois(String mois) async =>
+      (await database).query('paies', where: 'mois=?', whereArgs: [mois]);
+
+  Future<void> signerPaie(int employeId, String mois, double salaire,
+      double montantRemis, List<int> signature) async =>
+      (await database).insert('paies', {
+        'employe_id': employeId, 'mois': mois, 'salaire': salaire,
+        'montant_remis': montantRemis, 'signature': signature,
+        'statut': 'signe',
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+  // Valide toutes les paies signées du mois : écritures dans le compte
+  Future<void> validerPaiesMois(String mois) async {
+    final db = await database;
+    await db.transaction((t) async {
+      final paies = await t.query('paies',
+          where: "mois=? AND statut='signe'", whereArgs: [mois]);
+      for (final p in paies) {
+        final id = p['employe_id'];
+        await t.insert('compte_employe', {
+          'employe_id': id, 'mois': mois, 'type': 'salaire',
+          'montant': p['salaire'], 'note': 'Salaire $mois',
+        });
+        if ((p['montant_remis'] as num) > 0) {
+          await t.insert('compte_employe', {
+            'employe_id': id, 'mois': mois, 'type': 'paiement',
+            'montant': -(p['montant_remis'] as num).toDouble(),
+            'note': 'Salaire remis $mois',
+          });
+        }
+        await t.update('paies', {
+          'statut': 'valide',
+          'date_validation': DateTime.now().toIso8601String(),
+        }, where: 'id=?', whereArgs: [p['id']]);
+      }
+    });
+  }
 
   // ════════ NOTES ════════
   Future<List<Map<String, dynamic>>> getNotes() async =>
