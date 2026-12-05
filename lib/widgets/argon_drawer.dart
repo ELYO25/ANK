@@ -45,8 +45,8 @@ class ArgonDrawer extends StatelessWidget {
       case 3:  screen = const ClientsScreen();    break;
       case 4:  screen = const VentesScreen();     break;
       case 5:  screen = const HistoriqueScreen(); break;
-      case 7:  screen = const NotesScreen();      break;
-      case 8:  screen = const IaScreen();         break;
+      case 6:  screen = const NotesScreen();      break;
+      case 7:  screen = const IaScreen();         break;
       default: return;
     }
     Navigator.pushReplacement(
@@ -168,7 +168,7 @@ class ArgonDrawer extends StatelessWidget {
   // ── Menu avec séparateurs par groupe ──────────────────────
   List<Widget> _buildMenuItems(BuildContext context) {
     final widgets = <Widget>[];
-    final groupLabels = ['', 'Catalogue', 'Commercial', 'Stocks', 'Outils'];
+    final groupLabels = ['', 'Catalogue', 'Commercial', 'Outils'];
 
     for (int g = 0; g < _groups.length; g++) {
       // Label de groupe (sauf Dashboard)

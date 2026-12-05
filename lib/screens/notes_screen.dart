@@ -130,7 +130,7 @@ class _NotesScreenState extends State<NotesScreen> {
 
     return Scaffold(
       backgroundColor:    ArgonColors.background,
-      drawer:             const ArgonDrawer(currentIndex: 7),
+      drawer:             const ArgonDrawer(currentIndex: 6),
       bottomNavigationBar: const ArgonBottomNav(currentIndex: 0),
       appBar: AppBar(
         title: const Text('Notes & Rappels'),
