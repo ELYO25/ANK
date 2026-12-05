@@ -446,8 +446,15 @@ class DatabaseHelper {
   Future<void> updateEmploye(int id, Map<String, dynamic> d) async =>
       (await database).update('employes', d, where: 'id=?', whereArgs: [id]);
 
-  Future<void> archiverEmploye(int id) async =>
-      updateEmploye(id, {'actif': 0});
+  Future<void> supprimerEmploye(int id) async {
+    final db = await database;
+    await db.transaction((t) async {
+      for (final table in ['compte_employe', 'paies', 'employes_salaire_hist']) {
+        await t.delete(table, where: 'employe_id=?', whereArgs: [id]);
+      }
+      await t.delete('employes', where: 'id=?', whereArgs: [id]);
+    });
+  }
 
   Future<void> augmenterSalaire(int id, double ancien, double nouveau) async {
     final db = await database;
