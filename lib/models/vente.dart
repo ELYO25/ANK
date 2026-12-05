@@ -44,6 +44,7 @@ class LigneVente {
   final int     venteId;
   final int     articleId;
   final String? articleNom;
+  final String? unite;
   final double  quantite;
   final double  prixUnitaire;
   final double  remise;
@@ -53,6 +54,7 @@ class LigneVente {
     required this.venteId,
     required this.articleId,
     this.articleNom,
+    this.unite,
     required this.quantite,
     required this.prixUnitaire,
     this.remise = 0,
@@ -64,6 +66,7 @@ class LigneVente {
       venteId:      map['vente_id']      as int? ?? 0,
       articleId:    map['article_id']    as int? ?? 0,
       articleNom:   map['article_nom']   as String?,
+      unite:        (map['unite_nom'] ?? map['conditionnement_nom']) as String?,
       quantite:     (map['quantite']     as num?)?.toDouble() ?? 0,
       prixUnitaire: (map['prix_unitaire'] as num?)?.toDouble() ?? 0,
       remise:       (map['remise']        as num?)?.toDouble() ?? 0,

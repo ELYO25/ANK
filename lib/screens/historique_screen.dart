@@ -142,7 +142,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
         sep,
         pw.Row(children: [
           pw.Expanded(flex: 3, child: pw.Text('Article', style: small)),
-          pw.Expanded(flex: 1, child: pw.Text('Qté',     style: small)),
+          pw.Expanded(flex: 2, child: pw.Text('Qté',     style: small)),
           pw.Expanded(flex: 2, child: pw.Text('P.U',     style: small)),
           pw.Expanded(flex: 2, child: pw.Text('Total',   style: small)),
         ]),
@@ -150,8 +150,8 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
         ...lignes.map((l) => pw.Row(children: [
           pw.Expanded(flex: 3,
               child: pw.Text(l.articleNom ?? '', style: normal)),
-          pw.Expanded(flex: 1,
-              child: pw.Text(l.quantite.toStringAsFixed(0), style: normal)),
+          pw.Expanded(flex: 2,
+              child: pw.Text('${l.quantite.toStringAsFixed(0)} ${l.unite ?? ''}'.trim(), style: normal)),
           pw.Expanded(flex: 2,
               child: pw.Text(l.prixUnitaire.toStringAsFixed(0), style: normal)),
           pw.Expanded(flex: 2,
@@ -255,7 +255,8 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                       child: pw.Text(l.articleNom ?? '', style: body)),
                   pw.Expanded(flex: 2,
                       child: pw.Text(
-                          l.quantite.toStringAsFixed(0), style: body)),
+                          '${l.quantite.toStringAsFixed(0)} ${l.unite ?? ''}'.trim(),
+                          style: body)),
                   pw.Expanded(flex: 2,
                       // ✅ Ariary
                       child: pw.Text(
@@ -620,7 +621,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                               .copyWith(fontSize: 13)),
                       subtitle: Text(
                         // ✅ Ariary
-                        '${l.prixUnitaire.toStringAsFixed(0)} Ar × ${l.quantite}',
+                        '${l.prixUnitaire.toStringAsFixed(0)} Ar × ${l.quantite} ${l.unite ?? ''}'.trim(),
                         style: ArgonTextStyles.caption,
                       ),
                       trailing: Text(
