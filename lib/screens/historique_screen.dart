@@ -151,7 +151,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
           pw.Expanded(flex: 3,
               child: pw.Text(l.articleNom ?? '', style: normal)),
           pw.Expanded(flex: 2,
-              child: pw.Text('${l.quantite.toStringAsFixed(0)} ${l.unite ?? ''}'.trim(), style: normal)),
+              child: pw.Text('${_fmtQte(l.quantite)} ${l.unite ?? ''}'.trim(), style: normal)),
           pw.Expanded(flex: 2,
               child: pw.Text(l.prixUnitaire.toStringAsFixed(0), style: normal)),
           pw.Expanded(flex: 2,
@@ -255,7 +255,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                       child: pw.Text(l.articleNom ?? '', style: body)),
                   pw.Expanded(flex: 2,
                       child: pw.Text(
-                          '${l.quantite.toStringAsFixed(0)} ${l.unite ?? ''}'.trim(),
+                          '${_fmtQte(l.quantite)} ${l.unite ?? ''}'.trim(),
                           style: body)),
                   pw.Expanded(flex: 2,
                       // ✅ Ariary
@@ -621,7 +621,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                               .copyWith(fontSize: 13)),
                       subtitle: Text(
                         // ✅ Ariary
-                        '${l.prixUnitaire.toStringAsFixed(0)} Ar × ${l.quantite} ${l.unite ?? ''}'.trim(),
+                        '${l.prixUnitaire.toStringAsFixed(0)} Ar × ${_fmtQte(l.quantite)} ${l.unite ?? ''}'.trim(),
                         style: ArgonTextStyles.caption,
                       ),
                       trailing: Text(
@@ -810,4 +810,10 @@ class _FormatChooserState extends State<_FormatChooser> {
       ),
     );
   }
+}
+
+// 1.75 -> "1,75" ; 2.0 -> "2" ; 0.5 -> "0,5"
+String _fmtQte(double q) {
+  final t = q.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+  return t.replaceAll('.', ',');
 }
