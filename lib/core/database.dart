@@ -534,6 +534,15 @@ class DatabaseHelper {
     });
   }
 
+  // Ventes journalières de tous les articles, sur tout l'historique
+  Future<List<Map<String, dynamic>>> getVentesJournalieres() async =>
+      (await database).rawQuery('''
+        SELECT lv.article_id AS article_id, date(v.date_vente) AS jour,
+               SUM(lv.quantite) AS qte
+        FROM lignes_vente lv JOIN ventes v ON lv.vente_id = v.id
+        GROUP BY lv.article_id, date(v.date_vente)
+      ''');
+
   // ════════ NOTES ════════
   Future<List<Map<String, dynamic>>> getNotes() async =>
       (await database).query('notes', orderBy: 'created_at DESC');

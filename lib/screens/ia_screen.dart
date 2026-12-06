@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import '../core/theme.dart';
 import '../core/database.dart';
 import '../models/article.dart';
+import '../services/prevision_service.dart';
 import '../widgets/argon_card.dart';
 import '../widgets/argon_drawer.dart';
 import '../widgets/argon_bottom_nav.dart';
 
-// ✅ Prévision basée uniquement sur l'historique des ventes
+// ✅ Prévision (Random Forest) basée uniquement sur l'historique des ventes
 class _PrevisionItem {
   final Article article;
   final double  moyenneJ;
@@ -14,6 +15,10 @@ class _PrevisionItem {
   final double  prevSemaine;
   final double  prevMois;
   final String  tendance;
+  final double  marge;
+  final double  beneficeMois;
+  final double? fiabilite;
+  final bool    parForet;
 
   _PrevisionItem({
     required this.article,
@@ -22,6 +27,10 @@ class _PrevisionItem {
     required this.prevSemaine,
     required this.prevMois,
     required this.tendance,
+    required this.marge,
+    required this.beneficeMois,
+    required this.fiabilite,
+    required this.parForet,
   });
 }
 
@@ -75,30 +84,52 @@ class _IaScreenState extends State<IaScreen>
     final articles   = arts.map(Article.fromMap).toList();
     final stats      = await _db.getDashboardStats();
 
-    // ── Prévisions ─────────────────────────────────────────
+    // ── Prévisions (Random Forest sur tout l'historique) ───
+    final lignes  = await _db.getVentesJournalieres();
+    final parArt  = <int, Map<int, double>>{};
+    final aujourdHui = DateTime.now();
+    final finJour = DateTime.utc(aujourdHui.year, aujourdHui.month, aujourdHui.day)
+        .difference(DateTime.utc(1970)).inDays;
+    for (final l in lignes) {
+      final d = DateTime.tryParse(l['jour'] as String? ?? '');
+      if (d == null) continue;
+      final jour = DateTime.utc(d.year, d.month, d.day)
+          .difference(DateTime.utc(1970)).inDays;
+      final m = parArt.putIfAbsent(l['article_id'] as int, () => {});
+      m[jour] = (m[jour] ?? 0) + (l['qte'] as num).toDouble();
+    }
+    final series = <int, List<double>>{};
+    final debuts = <int, int>{};
+    parArt.forEach((id, jours) {
+      final debut = jours.keys.reduce((a, b) => a < b ? a : b);
+      final fin   = jours.keys.reduce((a, b) => a > b ? a : b);
+      final last  = fin > finJour ? fin : finJour;
+      series[id] = List<double>.generate(
+          last - debut + 1, (i) => jours[debut + i] ?? 0);
+      debuts[id] = debut;
+    });
+    final resultats = await PrevisionService.calculer(series, debuts);
+
     final previsions = <_PrevisionItem>[];
-    for (final a in articles.take(20)) {
-      if (a.id == null) continue;
-      final historique =
-      await _db.getHistoriqueVentesArticle(a.id!, jours: 30);
-      if (historique.isEmpty) continue;
-
-      final totalVendu = historique.fold<double>(
-          0, (s, e) => s + (e['qte'] ?? 0).toDouble());
-      final jours   = historique.length;
-      final moyenne = jours > 0 ? totalVendu / jours : 0.0;
-
+    for (final a in articles) {
+      final r = resultats[a.id];
+      if (r == null) continue;
+      final marge = a.prixVente - a.prixAchat;
       previsions.add(_PrevisionItem(
-        article:     a,
-        moyenneJ:    moyenne,
-        prevJ:       moyenne,
-        prevSemaine: moyenne * 7,
-        prevMois:    moyenne * 30,
-        tendance:    _calculTendance(historique),
+        article:      a,
+        moyenneJ:     r.moyenneJ,
+        prevJ:        r.prevJ,
+        prevSemaine:  r.prevSemaine,
+        prevMois:     r.prevMois,
+        tendance:     r.tendance,
+        marge:        marge,
+        beneficeMois: r.prevMois * marge,
+        fiabilite:    r.fiabilite,
+        parForet:     r.parForet,
       ));
     }
-    // Trier par volume prévu décroissant
-    previsions.sort((a, b) => b.prevMois.compareTo(a.prevMois));
+    // Trier par bénéfice attendu décroissant
+    previsions.sort((a, b) => b.beneficeMois.compareTo(a.beneficeMois));
 
     // ── Top articles (depuis dashboard) ────────────────────
     final topData = List<Map<String, dynamic>>.from(
@@ -120,15 +151,6 @@ class _IaScreenState extends State<IaScreen>
         _loading     = false;
       });
     }
-  }
-
-  String _calculTendance(List<Map<String, dynamic>> hist) {
-    if (hist.length < 2) return 'stable';
-    final first = (hist.first['qte'] ?? 0).toDouble();
-    final last  = (hist.last['qte']  ?? 0).toDouble();
-    if (last > first * 1.2) return 'hausse';
-    if (last < first * 0.8) return 'baisse';
-    return 'stable';
   }
 
   String _tendanceLabel(String t) {
@@ -214,13 +236,13 @@ class _IaScreenState extends State<IaScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Prévisions de demande',
+                    const Text('Quoi commander — selon les bénéfices',
                         style: TextStyle(
                             color:      Colors.white,
                             fontWeight: FontWeight.w700,
                             fontSize:   16)),
                     Text(
-                      'Basé sur ${_previsions.length} article(s) — 30 derniers jours',
+                      '${_previsions.length} article(s) · Random Forest sur tout l\'historique',
                       style: TextStyle(
                           color:    Colors.white.withValues(alpha: 0.7),
                           fontSize: 12),
@@ -273,7 +295,18 @@ class _IaScreenState extends State<IaScreen>
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Moy/jour: ${p.moyenneJ.toStringAsFixed(2)} u',
+                      'Bénéfice attendu (30 j) : '
+                      '${formatAriaryComplet(p.beneficeMois)}'
+                      '  ·  marge ${formatAriaryComplet(p.marge)}/u',
+                      style: const TextStyle(
+                          color:      ArgonColors.success,
+                          fontSize:   12,
+                          fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      'Moy/jour: ${p.moyenneJ.toStringAsFixed(2)} u · '
+                      '${p.parForet ? 'Random Forest' : 'Moyenne (historique court)'}'
+                      '${p.fiabilite != null ? ' · précision ${(p.fiabilite! * 100).round()}%' : ''}',
                       style: ArgonTextStyles.caption,
                     ),
                   ],
