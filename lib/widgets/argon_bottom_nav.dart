@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../screens/articles_screen.dart';
 import '../screens/ventes_screen.dart';
 import '../screens/clients_screen.dart';
+import '../core/theme.dart';
+import 'argon_card.dart';
 
 class ArgonBottomNav extends StatelessWidget {
   final int currentIndex;
@@ -14,8 +16,16 @@ class ArgonBottomNav extends StatelessWidget {
     _NavItem(icon: Icons.people_rounded,        label: 'Clients'),
   ];
 
-  void _onTap(BuildContext context, int index) {
+  Future<void> _onTap(BuildContext context, int index) async {
     if (index == currentIndex) return;
+    final ok = await showArgonConfirm(
+      context,
+      title: 'Quitter cette page ?',
+      message: 'Aller vers « ${_items[index].label} » ?',
+      confirmLabel: 'Quitter',
+      confirmColor: ArgonColors.primary,
+    );
+    if (ok != true || !context.mounted) return;
     if (index == 0) {
       Navigator.pushNamedAndRemoveUntil(context, '/', (_) => false);
       return;
