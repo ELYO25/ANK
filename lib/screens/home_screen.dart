@@ -554,7 +554,7 @@ class _HomeScreenState extends State<HomeScreen>
                     mainAxisAlignment:  MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(formatAriary(solde),
+                      Text(formatAriaryComplet(solde),
                           style: TextStyle(
                             color:      color,
                             fontSize:   12,

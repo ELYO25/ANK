@@ -177,11 +177,12 @@ class _SalairesScreenState extends State<SalairesScreen> {
     }
     final montant = TextEditingController();
     final note    = TextEditingController();
-    final ok = await showDialog<bool>(
+    final pad     = SignaturePadController();
+    final sig = await showDialog<List<int>>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
         title: Text('Avance — ${e['nom']}'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(
             controller: montant,
             keyboardType: TextInputType.number,
@@ -190,20 +191,38 @@ class _SalairesScreenState extends State<SalairesScreen> {
           ),
           TextField(
             controller: note,
-            decoration: const InputDecoration(labelText: 'Note (optionnel)'),
+            decoration: const InputDecoration(labelText: 'Motif (optionnel)'),
           ),
-        ]),
+          const SizedBox(height: 12),
+          SignaturePad(controller: pad),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+                onPressed: () => setD(pad.effacer),
+                child: const Text('Effacer')),
+          ),
+        ])),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
+              onPressed: () => Navigator.pop(ctx),
               child: const Text('Annuler')),
           ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Donner')),
+              onPressed: () async {
+                final png = await pad.toPng();
+                if (png == null) {
+                  if (ctx.mounted) {
+                    showArgonSnackbar(ctx, 'La signature est obligatoire',
+                        isError: true);
+                  }
+                  return;
+                }
+                if (ctx.mounted) Navigator.pop(ctx, png);
+              },
+              child: const Text('Signer et donner')),
         ],
-      ),
+      )),
     );
-    if (ok != true) return;
+    if (sig == null) return;
     final m = _num(montant.text);
     if (m <= 0 || m > max) {
       if (mounted) {
@@ -214,7 +233,7 @@ class _SalairesScreenState extends State<SalairesScreen> {
       return;
     }
     await _db.ajouterAvance(e['id'] as int, m, _moisKey(DateTime.now()),
-        note.text.trim().isEmpty ? null : note.text.trim());
+        note.text.trim().isEmpty ? null : note.text.trim(), sig);
     _load();
   }
 
@@ -264,6 +283,9 @@ class _SalairesScreenState extends State<SalairesScreen> {
                   if ((l['note'] as String?)?.isNotEmpty ?? false)
                     l['note'] as String,
                 ].join(' · ')),
+                onTap: l['signature'] == null
+                    ? null
+                    : () => _voirSignature(l, e['nom'] as String),
                 trailing: Text('${m < 0 ? '-' : '+'} ${_ar(m)}',
                     style: TextStyle(
                         fontWeight: FontWeight.w600,
@@ -331,6 +353,7 @@ class _SalairesScreenState extends State<SalairesScreen> {
     final total   = solde + salaire;
     final aRemettre = total > 0 ? total : 0.0;
     final remis = TextEditingController(text: aRemettre.toStringAsFixed(0));
+    final motif = TextEditingController();
     final pad   = SignaturePadController();
 
     final res = await showDialog<List<int>>(
@@ -354,6 +377,10 @@ class _SalairesScreenState extends State<SalairesScreen> {
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
                     labelText: 'Montant remis (0 si non retiré)'),
+              ),
+              TextField(
+                controller: motif,
+                decoration: const InputDecoration(labelText: 'Motif (optionnel)'),
               ),
               const SizedBox(height: 12),
               SignaturePad(controller: pad),
@@ -391,7 +418,8 @@ class _SalairesScreenState extends State<SalairesScreen> {
     if (res == null) return;
     final montant = _num(remis.text).clamp(0, aRemettre).toDouble();
     await _db.signerPaie(
-        e['id'] as int, _moisKey(_mois), salaire, montant, res);
+        e['id'] as int, _moisKey(_mois), salaire, montant, res,
+        motif.text.trim().isEmpty ? null : motif.text.trim());
     _load();
   }
 
@@ -623,7 +651,8 @@ class _SalairesScreenState extends State<SalairesScreen> {
             Text(nom, style: ArgonTextStyles.heading3),
             Text(
                 'Salaire ${_ar(paie['salaire'] as num)} · remis '
-                '${_ar(paie['montant_remis'] as num)}',
+                '${_ar(paie['montant_remis'] as num)}'
+                '${(paie['motif'] as String?)?.isNotEmpty == true ? '\n${paie['motif']}' : ''}',
                 style: ArgonTextStyles.caption),
           ]),
         ),

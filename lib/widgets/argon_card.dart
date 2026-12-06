@@ -347,6 +347,17 @@ String formatAriary(double val) {
   return '${val.toStringAsFixed(0)} Ar';
 }
 
+// 400000 -> "400.000 Ar" (montant complet, sans abréviation)
+String formatAriaryComplet(double val) {
+  final n = val.round().abs().toString();
+  final buf = StringBuffer();
+  for (int i = 0; i < n.length; i++) {
+    if (i > 0 && (n.length - i) % 3 == 0) buf.write('.');
+    buf.write(n[i]);
+  }
+  return '${val < 0 ? '-' : ''}$buf Ar';
+}
+
 Future<bool?> showArgonConfirm(
     BuildContext context, {
       required String title,

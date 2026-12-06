@@ -103,7 +103,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                       color: Colors.white, size: 20),
                   const SizedBox(width: 10),
                   Text(
-                    'Total crédits impayés: ${formatAriary(_totalCredit)}',
+                    'Total crédits impayés: ${formatAriaryComplet(_totalCredit)}',
                     style: const TextStyle(
                       color:      Colors.white,
                       fontWeight: FontWeight.w700,
@@ -190,7 +190,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                       style: ArgonTextStyles.caption),
                 if (c.aCredit)
                   ArgonBadge(
-                    label: 'Crédit: ${formatAriary(c.credit)}',
+                    label: 'Crédit: ${formatAriaryComplet(c.credit)}',
                     color: ArgonColors.danger,
                   ),
               ],
@@ -307,7 +307,7 @@ class _CreditDialogState extends State<_CreditDialog> {
       if (montant > widget.client.credit) {
         showArgonSnackbar(
           context,
-          'Montant supérieur au crédit (${formatAriary(widget.client.credit)})',
+          'Montant supérieur au crédit (${formatAriaryComplet(widget.client.credit)})',
           isError: true,
         );
         setState(() => _saving = false);
@@ -319,7 +319,7 @@ class _CreditDialogState extends State<_CreditDialog> {
         widget.onDone();
         showArgonSnackbar(
           context,
-          '✅ Paiement de ${formatAriary(montant)} enregistré',
+          '✅ Paiement de ${formatAriaryComplet(montant)} enregistré',
           isSuccess: true,
         );
       }
@@ -330,7 +330,7 @@ class _CreditDialogState extends State<_CreditDialog> {
         widget.onDone();
         showArgonSnackbar(
           context,
-          '✅ Crédit de ${formatAriary(montant)} ajouté',
+          '✅ Crédit de ${formatAriaryComplet(montant)} ajouté',
           isSuccess: true,
         );
       }
@@ -373,7 +373,7 @@ class _CreditDialogState extends State<_CreditDialog> {
                     Text(widget.client.nom, style: ArgonTextStyles.heading2),
                     if (hasCredit)
                       Text(
-                        'Crédit actuel: ${formatAriary(widget.client.credit)}',
+                        'Crédit actuel: ${formatAriaryComplet(widget.client.credit)}',
                         style: const TextStyle(
                           color:    ArgonColors.danger,
                           fontSize: 12,

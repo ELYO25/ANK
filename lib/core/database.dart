@@ -17,7 +17,7 @@ class DatabaseHelper {
     final path   = join(dbPath, fileName);
     return await openDatabase(
       path,
-      version:   8,
+      version:   9,
       onCreate:  _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -88,6 +88,10 @@ class DatabaseHelper {
       } catch (_) {}
     }
     if (oldVersion < 8) await _createSalaireTables(db);
+    if (oldVersion < 9) {
+      try { await db.execute('ALTER TABLE paies ADD COLUMN motif TEXT'); } catch (_) {}
+      try { await db.execute('ALTER TABLE compte_employe ADD COLUMN signature BLOB'); } catch (_) {}
+    }
   }
 
   Future<void> _createDB(Database db, int version) async {
@@ -183,7 +187,7 @@ class DatabaseHelper {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       employe_id INTEGER NOT NULL, mois TEXT NOT NULL,
       salaire REAL NOT NULL, montant_remis REAL NOT NULL DEFAULT 0,
-      signature BLOB, statut TEXT DEFAULT 'signe',
+      signature BLOB, motif TEXT, statut TEXT DEFAULT 'signe',
       date_signature TEXT DEFAULT (datetime('now')),
       date_validation TEXT,
       UNIQUE (employe_id, mois),
@@ -193,7 +197,7 @@ class DatabaseHelper {
     await db.execute('''CREATE TABLE IF NOT EXISTS compte_employe (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       employe_id INTEGER NOT NULL, mois TEXT,
-      type TEXT NOT NULL, montant REAL NOT NULL, note TEXT,
+      type TEXT NOT NULL, montant REAL NOT NULL, note TEXT, signature BLOB,
       date_op TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (employe_id) REFERENCES employes(id))''');
   }
@@ -472,10 +476,10 @@ class DatabaseHelper {
           where: 'employe_id=?', whereArgs: [id], orderBy: 'id DESC');
 
   Future<void> ajouterAvance(int employeId, double montant, String mois,
-      String? note) async =>
+      String? note, List<int> signature) async =>
       (await database).insert('compte_employe', {
         'employe_id': employeId, 'mois': mois, 'type': 'avance',
-        'montant': -montant, 'note': note,
+        'montant': -montant, 'note': note, 'signature': signature,
       });
 
   Future<List<Map<String, dynamic>>> getCompteEmploye(int id) async =>
@@ -493,10 +497,10 @@ class DatabaseHelper {
       (await database).query('paies', where: 'mois=?', whereArgs: [mois]);
 
   Future<void> signerPaie(int employeId, String mois, double salaire,
-      double montantRemis, List<int> signature) async =>
+      double montantRemis, List<int> signature, String? motif) async =>
       (await database).insert('paies', {
         'employe_id': employeId, 'mois': mois, 'salaire': salaire,
-        'montant_remis': montantRemis, 'signature': signature,
+        'montant_remis': montantRemis, 'signature': signature, 'motif': motif,
         'statut': 'signe',
       }, conflictAlgorithm: ConflictAlgorithm.replace);
 
@@ -516,7 +520,10 @@ class DatabaseHelper {
           await t.insert('compte_employe', {
             'employe_id': id, 'mois': mois, 'type': 'paiement',
             'montant': -(p['montant_remis'] as num).toDouble(),
-            'note': 'Salaire remis $mois',
+            'note': (p['motif'] as String?)?.isNotEmpty == true
+                ? 'Salaire remis $mois — ${p['motif']}'
+                : 'Salaire remis $mois',
+            'signature': p['signature'],
           });
         }
         await t.update('paies', {
