@@ -12,6 +12,11 @@ class DatabaseHelper {
     return _database!;
   }
 
+  Future<void> fermer() async {
+    await _database?.close();
+    _database = null;
+  }
+
   Future<Database> _initDB(String fileName) async {
     final dbPath = await getDatabasesPath();
     final path   = join(dbPath, fileName);
@@ -231,18 +236,35 @@ class DatabaseHelper {
   Future<void> deleteArticle(int id) async =>
       (await database).delete('articles', where: 'id=?', whereArgs: [id]);
 
-  Future<int> importArticlesBatch(List<Map<String, dynamic>> articles) async {
-    final db     = await database;
-    int inserted = 0;
-    final batch  = db.batch();
-    for (final art in articles) {
-      final ex = await db.query('articles',
-          where: 'nom=?', whereArgs: [art['nom']], limit: 1);
-      if (ex.isEmpty) { batch.insert('articles', art); inserted++; }
-      else            { batch.update('articles', art, where: 'nom=?', whereArgs: [art['nom']]); }
-    }
-    await batch.commit(noResult: true);
-    return inserted;
+  Future<Map<String, int>> importArticlesBatch(
+      List<Map<String, dynamic>> articles) async {
+    final db = await database;
+    int ajoutes = 0, modifies = 0;
+    await db.transaction((txn) async {
+      for (final art in articles) {
+        final ex = await txn.query('articles',
+            where: 'LOWER(nom)=LOWER(?)', whereArgs: [art['nom']], limit: 1);
+        if (ex.isEmpty) {
+          await txn.insert('articles', {
+            'prix_achat': 0,
+            'prix_vente': 0,
+            'quantite': 0,
+            'seuil_alerte': 5,
+            ...art,
+          });
+          ajoutes++;
+        } else {
+          // Seuls les champs présents dans le fichier sont modifiés
+          final maj = Map<String, dynamic>.from(art)..remove('nom');
+          if (maj.isNotEmpty) {
+            await txn.update('articles', maj,
+                where: 'id=?', whereArgs: [ex.first['id']]);
+          }
+          modifies++;
+        }
+      }
+    });
+    return {'ajoutes': ajoutes, 'modifies': modifies};
   }
 
   // ════════ CONDITIONNEMENTS ════════

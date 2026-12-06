@@ -19,14 +19,35 @@ class _ExcelImportWidgetState extends State<ExcelImportWidget> {
   String? _message;
   bool _isSuccess = false;
 
-  // ✅ En-têtes attendus (insensible à la casse)
-  static const _headersExpected = [
-    'nom',
-    'reference',
-    'categorie',
-    'unite',
-    'prix_vente',
-  ];
+  static String _norm(String s) {
+    const from = 'àâäáãéèêëíîïìóôöòõúùûüçñ';
+    const to = 'aaaaaeeeeiiiiooooouuuucn';
+    var r = s.toLowerCase();
+    for (var i = 0; i < from.length; i++) {
+      r = r.replaceAll(from[i], to[i]);
+    }
+    return r.replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+  }
+
+  static String? _colKey(String h) {
+    final n = _norm(h);
+    if (n.contains('prix') && n.contains('achat')) return 'prix_achat';
+    if (n.contains('prix') && n.contains('vente')) return 'prix_vente';
+    if (n == 'nom' || n == 'article' || n == 'designation') return 'nom';
+    if (n.contains('ref')) return 'reference';
+    if (n.contains('categ')) return 'categorie';
+    if (n.contains('unite')) return 'unite';
+    return null;
+  }
+
+  static double? _num(String? s) {
+    if (s == null) return null;
+    final c = s
+        .replaceAll(RegExp(r'[^0-9,.\-]'), '')
+        .replaceAll(',', '.');
+    if (c.isEmpty) return null;
+    return double.tryParse(c);
+  }
 
   Future<void> _pickAndImport() async {
     final result = await FilePicker.platform.pickFiles(
@@ -54,116 +75,93 @@ class _ExcelImportWidgetState extends State<ExcelImportWidget> {
         throw 'Fichier Excel vide';
       }
 
-      // ✅ Récupérer les en-têtes (1ère ligne)
-      final headerRow = rows.first;
       final headers = <String, int>{};
-
+      final headerRow = rows.first;
       for (int i = 0; i < headerRow.length; i++) {
-        final cellValue =
-            headerRow[i]?.value?.toString().trim().toLowerCase() ?? '';
-        for (final expected in _headersExpected) {
-          if (cellValue.contains(expected)) {
-            headers[expected] = i;
-            break;
-          }
-        }
+        final key = _colKey(headerRow[i]?.value?.toString() ?? '');
+        if (key != null && !headers.containsKey(key)) headers[key] = i;
       }
 
-      // ✅ Vérifier que les colonnes obligatoires existent
-      if (!headers.containsKey('nom') || !headers.containsKey('prix_vente')) {
-        throw 'Colonnes obligatoires manquantes : "nom" et "prix_vente"';
+      if (!headers.containsKey('nom')) {
+        throw 'Colonne obligatoire manquante : "Nom"';
       }
 
-      // ✅ Récupérer les catégories et unités existantes
+      String? cell(List<excel.Data?> row, String key) {
+        final idx = headers[key];
+        if (idx == null || idx >= row.length) return null;
+        final v = row[idx]?.value?.toString().trim();
+        return (v == null || v.isEmpty) ? null : v;
+      }
+
       final categories = await _db.getCategories();
       final unites = await _db.getUnites();
+      final catIds = {
+        for (final c in categories)
+          (c['nom'] as String).toLowerCase(): c['id'] as int,
+      };
+      final uniteIds = {
+        for (final u in unites)
+          (u['nom'] as String).toLowerCase(): u['id'] as int,
+      };
 
-      // ✅ Importer les lignes (à partir de la 2ème ligne)
-      final articlesToInsert = <Map<String, dynamic>>[];
-      int inserted = 0;
+      // Dédoublonnage dans le fichier : la dernière ligne l'emporte
+      final parNom = <String, Map<String, dynamic>>{};
+      int ignorees = 0;
 
       for (int i = 1; i < rows.length; i++) {
         final row = rows[i];
+        final nom = cell(row, 'nom');
+        if (nom == null) continue;
 
-        // Récupérer les données
-        final nom = row[headers['nom']!]?.value?.toString().trim() ?? '';
-        if (nom.isEmpty) continue; // Ignorer les lignes sans nom
+        final art = <String, dynamic>{'nom': nom};
 
-        final reference =
-            row[headers['reference']!]?.value?.toString().trim();
-        final categorieName =
-            row[headers['categorie']!]?.value?.toString().trim();
-        final uniteName = row[headers['unite']!]?.value?.toString().trim();
-        final prixVenteStr =
-            row[headers['prix_vente']!]?.value?.toString().trim() ?? '0';
+        final ref = cell(row, 'reference');
+        if (ref != null) art['reference'] = ref;
 
-        // ✅ Parser le prix de vente
-        double prixVente = 0;
-        try {
-          prixVente = double.parse(prixVenteStr);
-        } catch (e) {
-          prixVente = 0;
-        }
+        final pv = _num(cell(row, 'prix_vente'));
+        final pa = _num(cell(row, 'prix_achat'));
+        if (pv != null) art['prix_vente'] = pv;
+        if (pa != null) art['prix_achat'] = pa;
 
-        // ✅ Trouver ou créer la catégorie
-        int? categorieId;
-        if (categorieName != null && categorieName.isNotEmpty) {
-          final existing = categories.firstWhere(
-            (c) => (c['nom'] as String).toLowerCase() == categorieName.toLowerCase(),
-            orElse: () => {},
-          );
-          if (existing.isNotEmpty) {
-            categorieId = existing['id'] as int;
-          } else {
-            categorieId = await _db.insertCategorie({'nom': categorieName});
+        final catNom = cell(row, 'categorie');
+        int? catId;
+        if (catNom != null) {
+          catId = catIds[catNom.toLowerCase()];
+          if (catId == null) {
+            catId = await _db.insertCategorie({'nom': catNom});
+            catIds[catNom.toLowerCase()] = catId;
           }
+          art['categorie_id'] = catId;
         }
 
-        // ✅ Trouver ou créer l'unité
-        int? uniteId;
-        if (uniteName != null && uniteName.isNotEmpty) {
-          final existing = unites.firstWhere(
-            (u) => (u['nom'] as String).toLowerCase() == uniteName.toLowerCase(),
-            orElse: () => {},
-          );
-          if (existing.isNotEmpty) {
-            uniteId = existing['id'] as int;
-          } else {
-            // ✅ Créer automatiquement l'unité
-            uniteId = await _db.insertUnite({
-              'nom': uniteName,
-              'categorie_id': categorieId,
+        final uniteNom = cell(row, 'unite');
+        if (uniteNom != null) {
+          var uId = uniteIds[uniteNom.toLowerCase()];
+          if (uId == null) {
+            uId = await _db.insertUnite({
+              'nom': uniteNom,
+              'categorie_id': catId,
             });
+            uniteIds[uniteNom.toLowerCase()] = uId;
           }
+          art['unite_id'] = uId;
         }
 
-        // ✅ Construire l'article
-        final article = {
-          'nom': nom,
-          'reference': reference,
-          'categorie_id': categorieId,
-          'unite_id': uniteId,
-          'prix_vente': prixVente,
-          'prix_achat': 0,
-          'quantite': 0,
-          'seuil_alerte': 5,
-        };
-
-        articlesToInsert.add(article);
-        inserted++;
+        if (parNom.containsKey(nom.toLowerCase())) ignorees++;
+        parNom[nom.toLowerCase()] = art;
       }
 
-      if (articlesToInsert.isEmpty) {
+      if (parNom.isEmpty) {
         throw 'Aucun article valide à importer';
       }
 
-      // ✅ Importer en batch
-      final count = await _db.importArticlesBatch(articlesToInsert);
+      final res = await _db.importArticlesBatch(parNom.values.toList());
 
       setState(() {
         _loading = false;
         _isSuccess = true;
-        _message = '$count article(s) importé(s) avec succès ! 🎉';
+        _message = '${res['ajoutes']} ajouté(s), ${res['modifies']} mis à jour'
+            '${ignorees > 0 ? ', $ignorees doublon(s) du fichier fusionné(s)' : ''} 🎉';
       });
 
       widget.onImported();

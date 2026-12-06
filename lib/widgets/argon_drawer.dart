@@ -8,6 +8,7 @@ import '../screens/historique_screen.dart';
 import '../screens/notes_screen.dart';
 import '../screens/ia_screen.dart';
 import '../screens/salaires_screen.dart';
+import '../screens/sauvegarde_screen.dart';
 
 class ArgonDrawer extends StatelessWidget {
   final int currentIndex;
@@ -23,6 +24,7 @@ class ArgonDrawer extends StatelessWidget {
     _DrawerItem(icon: Icons.sticky_note_2_rounded, label: 'Notes',      index: 6),
     _DrawerItem(icon: Icons.auto_awesome_rounded,  label: 'IA',         index: 7),
     _DrawerItem(icon: Icons.badge_rounded,         label: 'Salaires',   index: 8),
+    _DrawerItem(icon: Icons.backup_rounded,        label: 'Sauvegarde', index: 9),
   ];
 
   // Groupes pour séparateurs visuels
@@ -30,7 +32,7 @@ class ArgonDrawer extends StatelessWidget {
     [0],          // Dashboard seul
     [1, 2],       // Catalogue
     [3, 4, 5],    // Commercial
-    [6, 7, 8],    // Outils
+    [6, 7, 8, 9],    // Outils
   ];
 
   void _navigate(BuildContext context, int index) {
@@ -50,6 +52,7 @@ class ArgonDrawer extends StatelessWidget {
       case 6:  screen = const NotesScreen();      break;
       case 7:  screen = const IaScreen();         break;
       case 8:  screen = const SalairesScreen();   break;
+      case 9:  screen = const SauvegardeScreen(); break;
       default: return;
     }
     Navigator.pushReplacement(
