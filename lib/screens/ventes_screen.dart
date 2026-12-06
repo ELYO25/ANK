@@ -218,6 +218,15 @@ class _VentesScreenState extends State<VentesScreen> {
       );
       return;
     }
+    final ok = await showArgonConfirm(
+      context,
+      title: 'Valider la vente ?',
+      message: 'Total : ${formatAriaryComplet(_total)}\n'
+          'La vente sera enregistrée puis la page d\'impression s\'ouvrira.',
+      confirmLabel: 'Valider',
+      confirmColor: ArgonColors.success,
+    );
+    if (ok != true || !mounted) return;
     setState(() => _saving = true);
     try {
       final vente = {
@@ -282,11 +291,19 @@ class _VentesScreenState extends State<VentesScreen> {
     }
   }
 
-  void _ouvrirImpression() {
+  Future<void> _ouvrirImpression() async {
     if (_panier.isEmpty) {
       showArgonSnackbar(context, 'Panier vide', isError: true);
       return;
     }
+    final ok = await showArgonConfirm(
+      context,
+      title: 'Ouvrir l\'impression ?',
+      message: 'Afficher la page d\'impression de cette vente ?',
+      confirmLabel: 'Imprimer',
+      confirmColor: ArgonColors.primary,
+    );
+    if (ok != true || !mounted) return;
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
