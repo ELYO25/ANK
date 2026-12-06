@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../core/theme.dart';
@@ -7,6 +6,9 @@ import '../widgets/argon_card.dart';
 import '../widgets/argon_chart.dart';
 import '../widgets/argon_drawer.dart';
 import '../widgets/argon_bottom_nav.dart';
+import 'articles_screen.dart';
+import 'clients_screen.dart';
+import 'historique_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -42,6 +44,10 @@ class _HomeScreenState extends State<HomeScreen>
   void dispose() {
     _animCtrl.dispose();
     super.dispose();
+  }
+
+  void _ouvrir(Widget ecran) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => ecran));
   }
 
   Future<void> _load() async {
@@ -81,7 +87,7 @@ class _HomeScreenState extends State<HomeScreen>
             color:     Colors.white,
             onRefresh: _load,
             child: CustomScrollView(
-              physics: const BouncingScrollPhysics(),
+              physics: const ClampingScrollPhysics(),
               slivers: [
                 _buildAppBar(),
                 if (_loading)
@@ -173,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen>
         const SizedBox(width: 8),
       ],
       flexibleSpace: FlexibleSpaceBar(
-        collapseMode: CollapseMode.parallax,
+        collapseMode: CollapseMode.pin,
         background: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 64, 20, 20),
@@ -256,6 +262,7 @@ class _HomeScreenState extends State<HomeScreen>
         sub:   '$nbFact facture(s)',
         icon:  Icons.today_rounded,
         color: _orb1,
+        onTap: () => _ouvrir(const HistoriqueScreen()),
       ),
       _GlassStatData(
         title: 'CA Semaine',
@@ -263,6 +270,7 @@ class _HomeScreenState extends State<HomeScreen>
         sub:   '7 derniers jours',
         icon:  Icons.date_range_rounded,
         color: _orb4,
+        onTap: () => _ouvrir(const HistoriqueScreen()),
       ),
       _GlassStatData(
         title: 'CA Mois',
@@ -270,6 +278,7 @@ class _HomeScreenState extends State<HomeScreen>
         sub:   DateFormat('MMMM', 'fr_FR').format(DateTime.now()),
         icon:  Icons.calendar_month_rounded,
         color: const Color(0xFFF59E0B),
+        onTap: () => _ouvrir(const HistoriqueScreen()),
       ),
       _GlassStatData(
         title: 'Articles',
@@ -277,6 +286,7 @@ class _HomeScreenState extends State<HomeScreen>
         sub:   'en catalogue',
         icon:  Icons.inventory_2_rounded,
         color: _orb3,
+        onTap: () => _ouvrir(const ArticlesScreen()),
       ),
       _GlassStatData(
         title: 'Clients',
@@ -284,6 +294,7 @@ class _HomeScreenState extends State<HomeScreen>
         sub:   '${_clientsCredit.length} crédit(s)',
         icon:  Icons.people_rounded,
         color: _orb2,
+        onTap: () => _ouvrir(const ClientsScreen()),
       ),
       _GlassStatData(
         title: 'Crédits',
@@ -293,6 +304,7 @@ class _HomeScreenState extends State<HomeScreen>
         color: _clientsCredit.isNotEmpty
             ? const Color(0xFFEF4444)
             : _orb4,
+        onTap: () => _ouvrir(const ClientsScreen()),
       ),
     ];
 
@@ -318,6 +330,14 @@ class _HomeScreenState extends State<HomeScreen>
 
   // ✅ Carte stat simplifiée
   Widget _buildGlassStatCard(_GlassStatData d) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap:    d.onTap,
+      child: _buildGlassStatBody(d),
+    );
+  }
+
+  Widget _buildGlassStatBody(_GlassStatData d) {
     return _GlassContainer(
       borderRadius: 20,
       padding:      const EdgeInsets.all(14),
@@ -359,7 +379,7 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  Widget _sectionHeader(String title, {String? action}) {
+  Widget _sectionHeader(String title, {String? action, VoidCallback? onAction}) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Row(
@@ -372,10 +392,14 @@ class _HomeScreenState extends State<HomeScreen>
               )),
           const Spacer(),
           if (action != null)
-            _GlassPill(
-              child: Text(action,
-                  style: const TextStyle(
-                      color: Colors.white, fontSize: 11)),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap:    onAction,
+              child: _GlassPill(
+                child: Text(action,
+                    style: const TextStyle(
+                        color: Colors.white, fontSize: 11)),
+              ),
             ),
         ],
       ),
@@ -394,7 +418,8 @@ class _HomeScreenState extends State<HomeScreen>
           child: _GlassContainer(
             borderRadius: 20,
             padding:      const EdgeInsets.all(4),
-            child: ArgonLineChart(data: data, title: 'Ventes de la semaine'),
+            child: RepaintBoundary(
+                child: ArgonLineChart(data: data, title: 'Ventes de la semaine')),
           ),
         ),
       ],
@@ -413,7 +438,8 @@ class _HomeScreenState extends State<HomeScreen>
           child: _GlassContainer(
             borderRadius: 20,
             padding:      const EdgeInsets.all(4),
-            child: ArgonBarChart(data: data, title: 'Quantités vendues'),
+            child: RepaintBoundary(
+                child: ArgonBarChart(data: data, title: 'Quantités vendues')),
           ),
         ),
         if (data.isNotEmpty)
@@ -430,6 +456,7 @@ class _HomeScreenState extends State<HomeScreen>
                   final colors = [_orb1, _orb2, _orb3, _orb4];
                   final c      = colors[idx % colors.length];
                   return _glassTile(
+                    onTap:    () => _ouvrir(const ArticlesScreen()),
                     title:    p['nom'] ?? '',
                     subtitle: 'Qté: ${p['qte_vendue']}',
                     trailing: Text(formatAriary(ca),
@@ -468,7 +495,9 @@ class _HomeScreenState extends State<HomeScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionHeader('👥 Top Clients', action: 'Voir tout'),
+        _sectionHeader('👥 Top Clients',
+            action: 'Voir tout',
+            onAction: () => _ouvrir(const ClientsScreen())),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: _GlassContainer(
@@ -487,6 +516,7 @@ class _HomeScreenState extends State<HomeScreen>
                 final color = [_orb1, _orb2, _orb3, _orb4,
                   const Color(0xFFF59E0B)][idx % 5];
                 return _glassTile(
+                  onTap:    () => _ouvrir(const ClientsScreen()),
                   title:    nom,
                   subtitle: '$nb achat(s)',
                   trailing: Text(formatAriary(tot),
@@ -546,6 +576,7 @@ class _HomeScreenState extends State<HomeScreen>
                     ? const Color(0xFFEF4444)
                     : const Color(0xFFF59E0B);
                 return _glassTile(
+                  onTap:     () => _ouvrir(const ClientsScreen()),
                   icon:      Icons.person_rounded,
                   iconColor: color,
                   title:     c['nom'] ?? '',
@@ -583,8 +614,12 @@ class _HomeScreenState extends State<HomeScreen>
     String?    subtitle,
     Widget?    trailing,
     Widget?    leading,
+    VoidCallback? onTap,
   }) {
-    return Padding(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap:    onTap,
+      child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
         children: [
@@ -622,7 +657,7 @@ class _HomeScreenState extends State<HomeScreen>
           if (trailing != null) trailing,
         ],
       ),
-    );
+    ));
   }
 
   void _showNotifications() {
@@ -630,11 +665,9 @@ class _HomeScreenState extends State<HomeScreen>
     showModalBottomSheet(
       context:         context,
       backgroundColor: Colors.transparent,
-      builder: (_) => BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
+      builder: (sheetCtx) => Container(
           decoration: BoxDecoration(
-            color:        Colors.white.withValues(alpha: 0.1),
+            color:        const Color(0xFF16204F),
             borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(24)),
             border: Border.all(
@@ -658,6 +691,10 @@ class _HomeScreenState extends State<HomeScreen>
                   color:    const Color(0xFFEF4444),
                   title:    '$credit client(s) avec crédit impayé',
                   subtitle: 'Certains depuis plus d\'une semaine',
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    _ouvrir(const ClientsScreen());
+                  },
                 ),
               if (credit == 0)
                 const Center(
@@ -671,7 +708,6 @@ class _HomeScreenState extends State<HomeScreen>
             ],
           ),
         ),
-      ),
     );
   }
 
@@ -680,8 +716,12 @@ class _HomeScreenState extends State<HomeScreen>
     required Color    color,
     required String   title,
     required String   subtitle,
+    VoidCallback?     onTap,
   }) {
-    return Padding(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap:    onTap,
+      child: Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         children: [
@@ -712,7 +752,7 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -720,7 +760,8 @@ class _HomeScreenState extends State<HomeScreen>
 // COMPOSANTS GLASS — ✅ Optimisés
 // ════════════════════════════════════════════════════════════════
 
-// ✅ Blur réduit de 16 à 8
+// ✅ Sans BackdropFilter : le flou ralentissait le défilement
+// sur les appareils modestes (fond uni, rendu identique).
 class _GlassContainer extends StatelessWidget {
   final Widget  child;
   final double  borderRadius;
@@ -738,23 +779,17 @@ class _GlassContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(borderRadius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-        child: Container(
-          width:   width,
-          height:  height,
-          padding: padding,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(borderRadius),
-            border: Border.all(
-                color: Colors.white.withValues(alpha: 0.18), width: 1.0),
-            color: Colors.white.withValues(alpha: 0.08),
-          ),
-          child: child,
-        ),
+    return Container(
+      width:   width,
+      height:  height,
+      padding: padding,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(borderRadius),
+        border: Border.all(
+            color: Colors.white.withValues(alpha: 0.18), width: 1.0),
+        color: Colors.white.withValues(alpha: 0.08),
       ),
+      child: child,
     );
   }
 }
@@ -766,20 +801,14 @@ class _GlassPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color:        (color ?? Colors.white).withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-          ),
-          child: child,
-        ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color:        (color ?? Colors.white).withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
       ),
+      child: child,
     );
   }
 }
@@ -790,11 +819,13 @@ class _GlassStatData {
   final String?  sub;
   final IconData icon;
   final Color    color;
+  final VoidCallback? onTap;
   const _GlassStatData({
     required this.title,
     required this.value,
     this.sub,
     required this.icon,
     required this.color,
+    this.onTap,
   });
 }

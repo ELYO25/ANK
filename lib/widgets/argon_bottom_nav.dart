@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../screens/articles_screen.dart';
 import '../screens/ventes_screen.dart';
@@ -43,12 +42,10 @@ class ArgonBottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     final w = MediaQuery.of(context).size.width;
     return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
+      child: Container(
           decoration: BoxDecoration(
             // ✅ Fond sombre glass — s'adapte au dashboard et aux autres écrans
-            color: const Color(0xFF0A0F2E).withValues(alpha: 0.85),
+            color: const Color(0xFF0A0F2E).withValues(alpha: 0.97),
             border: Border(
               top: BorderSide(
                 color: Colors.white.withValues(alpha: 0.12),
@@ -140,7 +137,6 @@ class ArgonBottomNav extends StatelessWidget {
             ),
           ),
         ),
-      ),
     );
   }
 }
