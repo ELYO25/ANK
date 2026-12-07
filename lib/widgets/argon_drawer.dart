@@ -295,7 +295,7 @@ class ArgonDrawer extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Text(
-            'ANK v1.5.7 — by ELYO',
+            'ANK v2.5.3 — ELYO',
             style: TextStyle(
                 color:    Colors.white.withValues(alpha: 0.3),
                 fontSize: 11),
