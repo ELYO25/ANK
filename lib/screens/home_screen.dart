@@ -204,7 +204,7 @@ class _HomeScreenState extends State<HomeScreen>
                     )),
                 const SizedBox(height: 4),
                 Text(
-                  'Bonjour 👋  — Voici votre résumé',
+                  'BONJOUR - VOICI VOTRE RESUME',
                   style: TextStyle(
                       color:    Colors.white.withValues(alpha: 0.6),
                       fontSize: 13),
