@@ -66,8 +66,8 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  static const _bg1  = Color(0xFF0A0F2E);
-  static const _bg2  = Color(0xFF0D1B4B);
+  static const _bg1  = Color(0xFF6C9BC4);
+  static const _bg2  = Color(0xFF8DB4D6);
   static const _orb1 = Color(0xFF4F46E5);
   static const _orb2 = Color(0xFF7C3AED);
   static const _orb3 = Color(0xFF0EA5E9);

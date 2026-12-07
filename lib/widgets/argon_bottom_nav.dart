@@ -55,7 +55,7 @@ class ArgonBottomNav extends StatelessWidget {
       child: Container(
           decoration: BoxDecoration(
             // ✅ Fond sombre glass — s'adapte au dashboard et aux autres écrans
-            color: const Color(0xFF0A0F2E).withValues(alpha: 0.97),
+            color: const Color(0xFF6C9BC4).withValues(alpha: 0.97),
             border: Border(
               top: BorderSide(
                 color: Colors.white.withValues(alpha: 0.12),
