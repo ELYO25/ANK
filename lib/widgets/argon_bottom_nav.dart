@@ -55,10 +55,10 @@ class ArgonBottomNav extends StatelessWidget {
       child: Container(
           decoration: BoxDecoration(
             // ✅ Fond sombre glass — s'adapte au dashboard et aux autres écrans
-            color: const Color(0xFF6C9BC4).withValues(alpha: 0.97),
+            color: const Color(0xFF4A7BA7).withValues(alpha: 0.97),
             border: Border(
               top: BorderSide(
-                color: Colors.white.withValues(alpha: 0.12),
+                color: const Color(0xFFE8C872).withValues(alpha: 0.7),
                 width: 0.5,
               ),
             ),
@@ -106,12 +106,12 @@ class ArgonBottomNav extends StatelessWidget {
                             padding:  const EdgeInsets.all(6),
                             decoration: BoxDecoration(
                               color: selected
-                                  ? const Color(0xFF4F46E5).withValues(alpha: 0.2)
+                                  ? const Color(0xFFE8C872).withValues(alpha: 0.25)
                                   : Colors.transparent,
                               borderRadius: BorderRadius.circular(10),
                               border: selected
                                   ? Border.all(
-                                color: const Color(0xFF4F46E5)
+                                color: const Color(0xFFE8C872)
                                     .withValues(alpha: 0.4),
                                 width: 1,
                               )

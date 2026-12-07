@@ -76,13 +76,13 @@ class ArgonDrawer extends StatelessWidget {
             decoration: BoxDecoration(
               // ✅ Fond sombre glass — cohérent avec le dashboard
               gradient: const LinearGradient(
-                colors: [Color(0xFF8DB4D6), Color(0xFF6C9BC4)],
+                colors: [Color(0xFF6A98C0), Color(0xFF4A7BA7)],
                 begin:  Alignment.topCenter,
                 end:    Alignment.bottomCenter,
               ),
               border: Border(
                 right: BorderSide(
-                  color: Colors.white.withValues(alpha: 0.1),
+                  color: const Color(0xFFE8C872).withValues(alpha: 0.7),
                   width: 0.5,
                 ),
               ),

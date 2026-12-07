@@ -11,7 +11,7 @@ class ArgonColors {
   static const Color light      = Color(0xFFADB5BD);
   static const Color background = Color(0xFFF4F5F7);
   static const Color cardWhite  = Color(0xFFFFFFFF);
-  static const Color headerBg   = Color(0xFF6C9BC4);
+  static const Color headerBg   = Color(0xFF4A7BA7);
 
   static const LinearGradient primaryGradient = LinearGradient(
     colors: [Color(0xFF5E72E4), Color(0xFF825EE4)],

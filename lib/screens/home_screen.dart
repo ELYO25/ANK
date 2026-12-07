@@ -66,12 +66,12 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  static const _bg1  = Color(0xFF6C9BC4);
-  static const _bg2  = Color(0xFF8DB4D6);
+  static const _bg1  = Color(0xFF4A7BA7);
+  static const _bg2  = Color(0xFF6A98C0);
   static const _orb1 = Color(0xFF4F46E5);
   static const _orb2 = Color(0xFF7C3AED);
   static const _orb3 = Color(0xFF0EA5E9);
-  static const _orb4 = Color(0xFF10B981);
+  static const _orb4 = Color(0xFFE8C872);
 
   @override
   Widget build(BuildContext context) {
