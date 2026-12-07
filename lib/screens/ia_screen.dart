@@ -305,8 +305,8 @@ class _IaScreenState extends State<IaScreen>
                     ),
                     Text(
                       'Moy/jour: ${p.moyenneJ.toStringAsFixed(2)} u · '
-                      '${p.parForet ? 'Random Forest' : 'Moyenne (historique court)'}'
-                      '${p.fiabilite != null ? ' · précision ${(p.fiabilite! * 100).round()}%' : ''}',
+                      '${p.parForet ? 'Random Forest' : 'Profil des ventes (historique court)'}'
+                      '${p.fiabilite != null ? ' · précision mesurée ${(p.fiabilite! * 100).round()}%' : ''}',
                       style: ArgonTextStyles.caption,
                     ),
                   ],

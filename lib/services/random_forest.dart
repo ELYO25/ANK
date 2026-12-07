@@ -1,30 +1,76 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 /// Random Forest de régression en Dart pur (aucune dépendance).
+/// Les variables sont découpées en classes (histogrammes) une seule fois,
+/// ce qui rend l'entraînement rapide même sur des milliers d'exemples.
 class RandomForestRegressor {
   final int nTrees;
   final int maxDepth;
   final int minLeaf;
+  final int maxBins;
+  final double mtryFrac;
   final int seed;
   final List<_Node> _trees = [];
 
   RandomForestRegressor({
-    this.nTrees   = 40,
-    this.maxDepth = 6,
-    this.minLeaf  = 4,
+    this.nTrees   = 60,
+    this.maxDepth = 7,
+    this.minLeaf  = 15,
+    this.maxBins  = 32,
+    this.mtryFrac = 0.5,
     this.seed     = 42,
   });
 
+  late List<Float64List> _edges;
+  late List<Uint8List> _bins;
+  late Float64List _y;
+
   void fit(List<List<double>> x, List<double> y) {
     _trees.clear();
-    final rnd = Random(seed);
-    final n   = x.length;
+    final n = x.length;
+    if (n == 0) return;
     final nFeat = x.first.length;
-    final mtry  = max(1, (nFeat * 0.6).round());
-    for (int t = 0; t < nTrees; t++) {
-      final idx = List<int>.generate(n, (_) => rnd.nextInt(n));
-      _trees.add(_build(x, y, idx, 0, rnd, mtry, nFeat));
+    final rnd = Random(seed);
+    _y = Float64List.fromList(y);
+
+    _edges = [];
+    _bins = [];
+    final pas = max(1, n ~/ 4000);
+    for (int f = 0; f < nFeat; f++) {
+      final ech = <double>[];
+      for (int i = 0; i < n; i += pas) { ech.add(x[i][f]); }
+      ech.sort();
+      final e = <double>[];
+      for (int b = 1; b < maxBins; b++) {
+        final q = ech[(b * ech.length) ~/ maxBins];
+        if (e.isEmpty || q > e.last) e.add(q);
+      }
+      // La dernière classe (> dernier seuil) doit pouvoir exister
+      if (e.isNotEmpty && e.last >= ech.last) e.removeLast();
+      final edges = Float64List.fromList(e);
+      final col = Uint8List(n);
+      for (int i = 0; i < n; i++) {
+        final v = x[i][f];
+        int lo = 0, hi = edges.length;
+        while (lo < hi) {
+          final mid = (lo + hi) >> 1;
+          if (v <= edges[mid]) { hi = mid; } else { lo = mid + 1; }
+        }
+        col[i] = lo;
+      }
+      _edges.add(edges);
+      _bins.add(col);
     }
+
+    final mtry = max(1, (nFeat * mtryFrac).round());
+    final feats = List<int>.generate(nFeat, (i) => i);
+    for (int t = 0; t < nTrees; t++) {
+      final idx = Int32List(n);
+      for (int i = 0; i < n; i++) { idx[i] = rnd.nextInt(n); }
+      _trees.add(_build(idx, 0, n, 0, rnd, mtry, feats));
+    }
+    _bins = [];
   }
 
   double predict(List<double> row) {
@@ -40,61 +86,65 @@ class RandomForestRegressor {
     return s / _trees.length;
   }
 
-  _Node _build(List<List<double>> x, List<double> y, List<int> idx, int depth,
-      Random rnd, int mtry, int nFeat) {
-    final mean = _mean(y, idx);
-    if (depth >= maxDepth || idx.length < 2 * minLeaf) return _Node.leaf(mean);
+  final Float64List _hs = Float64List(256);
+  final Int32List _hc = Int32List(256);
 
-    final parentSse = _sse(y, idx, mean);
-    if (parentSse <= 1e-12) return _Node.leaf(mean);
+  // Construit le nœud sur idx[from, to) ; idx est réordonné sur place
+  _Node _build(Int32List idx, int from, int to, int depth, Random rnd,
+      int mtry, List<int> feats) {
+    final n = to - from;
+    double sum = 0;
+    for (int k = from; k < to; k++) { sum += _y[idx[k]]; }
+    final mean = sum / n;
+    if (depth >= maxDepth || n < 2 * minLeaf) return _Node.leaf(mean);
 
-    final feats = List<int>.generate(nFeat, (i) => i)..shuffle(rnd);
-    int?    bestF;
-    double  bestT = 0, bestSse = parentSse;
+    feats.shuffle(rnd);
+    int bestF = -1, bestB = 0;
+    double bestGain = sum * sum / n + 1e-9;
 
-    for (final f in feats.take(mtry)) {
-      final vals = idx.map((i) => x[i][f]).toSet().toList()..sort();
-      if (vals.length < 2) continue;
-      // Seuils candidats : milieux entre valeurs distinctes (max ~16)
-      final step = max(1, (vals.length - 1) ~/ 16);
-      for (int k = 0; k < vals.length - 1; k += step) {
-        final thr = (vals[k] + vals[k + 1]) / 2;
-        double sl = 0, sl2 = 0, sr = 0, sr2 = 0;
-        int nl = 0, nr = 0;
-        for (final i in idx) {
-          final v = y[i];
-          if (x[i][f] <= thr) { sl += v; sl2 += v * v; nl++; }
-          else                { sr += v; sr2 += v * v; nr++; }
-        }
+    for (int m = 0; m < mtry; m++) {
+      final f = feats[m];
+      final nb = _edges[f].length + 1;
+      if (nb < 2) continue;
+      final col = _bins[f];
+      for (int b = 0; b < nb; b++) { _hs[b] = 0; _hc[b] = 0; }
+      for (int k = from; k < to; k++) {
+        final i = idx[k];
+        final b = col[i];
+        _hs[b] += _y[i];
+        _hc[b]++;
+      }
+      double sl = 0;
+      int nl = 0;
+      for (int b = 0; b < nb - 1; b++) {
+        sl += _hs[b];
+        nl += _hc[b];
+        final nr = n - nl;
         if (nl < minLeaf || nr < minLeaf) continue;
-        final sse = (sl2 - sl * sl / nl) + (sr2 - sr * sr / nr);
-        if (sse < bestSse) { bestSse = sse; bestF = f; bestT = thr; }
+        final sr = sum - sl;
+        final gain = sl * sl / nl + sr * sr / nr;
+        if (gain > bestGain) { bestGain = gain; bestF = f; bestB = b; }
       }
     }
-    if (bestF == null) return _Node.leaf(mean);
+    if (bestF < 0) return _Node.leaf(mean);
 
-    final l = <int>[], r = <int>[];
-    for (final i in idx) {
-      (x[i][bestF] <= bestT ? l : r).add(i);
+    final col = _bins[bestF];
+    int i = from, j = to - 1;
+    while (i <= j) {
+      if (col[idx[i]] <= bestB) {
+        i++;
+      } else {
+        final tmp = idx[i]; idx[i] = idx[j]; idx[j] = tmp;
+        j--;
+      }
     }
     return _Node(
-      feature: bestF, threshold: bestT,
-      left:  _build(x, y, l, depth + 1, rnd, mtry, nFeat),
-      right: _build(x, y, r, depth + 1, rnd, mtry, nFeat),
+      feature: bestF,
+      threshold: _edges[bestF][bestB],
+      left: _build(idx, from, i, depth + 1, rnd, mtry, feats),
+      right: _build(idx, i, to, depth + 1, rnd, mtry, feats),
       value: mean,
     );
-  }
-
-  double _mean(List<double> y, List<int> idx) {
-    double s = 0;
-    for (final i in idx) { s += y[i]; }
-    return s / idx.length;
-  }
-
-  double _sse(List<double> y, List<int> idx, double mean) {
-    double s = 0;
-    for (final i in idx) { s += (y[i] - mean) * (y[i] - mean); }
-    return s;
   }
 }
 
