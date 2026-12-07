@@ -177,7 +177,6 @@ class _SalairesScreenState extends State<SalairesScreen> {
     }
     final montant = TextEditingController();
     final note    = TextEditingController();
-    final pad     = SignaturePadController();
     final sig = await showDialog<List<int>>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
@@ -193,14 +192,6 @@ class _SalairesScreenState extends State<SalairesScreen> {
             controller: note,
             decoration: const InputDecoration(labelText: 'Motif (optionnel)'),
           ),
-          const SizedBox(height: 12),
-          SignaturePad(controller: pad),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-                onPressed: () => setD(pad.effacer),
-                child: const Text('Effacer')),
-          ),
         ])),
         actions: [
           TextButton(
@@ -208,17 +199,19 @@ class _SalairesScreenState extends State<SalairesScreen> {
               child: const Text('Annuler')),
           ElevatedButton(
               onPressed: () async {
-                final png = await pad.toPng();
-                if (png == null) {
-                  if (ctx.mounted) {
-                    showArgonSnackbar(ctx, 'La signature est obligatoire',
-                        isError: true);
-                  }
+                final m = _num(montant.text);
+                if (m <= 0 || m > max) {
+                  showArgonSnackbar(ctx,
+                      'Montant invalide (maximum ${_ar(max)} : un mois de salaire)',
+                      isError: true);
                   return;
                 }
-                if (ctx.mounted) Navigator.pop(ctx, png);
+                final png = await SignaturePage.ouvrir(ctx,
+                    titre: 'Signature — avance',
+                    resume: '${e['nom']}\nAvance reçue : ${_ar(m)}');
+                if (png != null && ctx.mounted) Navigator.pop(ctx, png);
               },
-              child: const Text('Signer et donner')),
+              child: const Text('Signer')),
         ],
       )),
     );
@@ -354,7 +347,6 @@ class _SalairesScreenState extends State<SalairesScreen> {
     final aRemettre = total > 0 ? total : 0.0;
     final remis = TextEditingController(text: aRemettre.toStringAsFixed(0));
     final motif = TextEditingController();
-    final pad   = SignaturePadController();
 
     final res = await showDialog<List<int>>(
       context: context,
@@ -382,15 +374,6 @@ class _SalairesScreenState extends State<SalairesScreen> {
                 controller: motif,
                 decoration: const InputDecoration(labelText: 'Motif (optionnel)'),
               ),
-              const SizedBox(height: 12),
-              SignaturePad(controller: pad),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () => setD(pad.effacer),
-                  child: const Text('Effacer'),
-                ),
-              ),
             ]),
           ),
           actions: [
@@ -399,15 +382,13 @@ class _SalairesScreenState extends State<SalairesScreen> {
                 child: const Text('Annuler')),
             ElevatedButton(
               onPressed: () async {
-                final png = await pad.toPng();
-                if (png == null) {
-                  if (ctx.mounted) {
-                    showArgonSnackbar(ctx, 'La signature est obligatoire',
-                        isError: true);
-                  }
-                  return;
-                }
-                if (ctx.mounted) Navigator.pop(ctx, png);
+                final m = _num(remis.text).clamp(0, aRemettre).toDouble();
+                final png = await SignaturePage.ouvrir(ctx,
+                    titre: 'Signature — paie',
+                    resume: '${e['nom']}\n'
+                        'Paie ${DateFormat('MMMM yyyy', 'fr_FR').format(_mois)}\n'
+                        'Montant remis : ${_ar(m)}');
+                if (png != null && ctx.mounted) Navigator.pop(ctx, png);
               },
               child: const Text('Signer'),
             ),

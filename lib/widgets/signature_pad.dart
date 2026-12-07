@@ -27,7 +27,7 @@ class SignaturePadController {
 
 class SignaturePad extends StatefulWidget {
   final SignaturePadController controller;
-  final double height;
+  final double? height; // null : occupe toute la place disponible
   const SignaturePad({super.key, required this.controller, this.height = 180});
 
   @override
@@ -95,4 +95,91 @@ class _SignaturePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SignaturePainter old) => true;
+}
+
+/// Page plein écran de signature. Renvoie le PNG, ou null si on revient en arrière.
+class SignaturePage extends StatefulWidget {
+  final String titre;
+  final String resume;
+  const SignaturePage({super.key, required this.titre, required this.resume});
+
+  static Future<List<int>?> ouvrir(BuildContext context,
+          {required String titre, required String resume}) =>
+      Navigator.push<List<int>>(
+        context,
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => SignaturePage(titre: titre, resume: resume),
+        ),
+      );
+
+  @override
+  State<SignaturePage> createState() => _SignaturePageState();
+}
+
+class _SignaturePageState extends State<SignaturePage> {
+  final _pad = SignaturePadController();
+  bool _enCours = false;
+
+  Future<void> _valider() async {
+    if (_enCours) return;
+    if (_pad.estVide) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('La signature est obligatoire'),
+        backgroundColor: ArgonColors.danger,
+      ));
+      return;
+    }
+    setState(() => _enCours = true);
+    final png = await _pad.toPng();
+    if (!mounted) return;
+    if (png == null) {
+      setState(() => _enCours = false);
+      return;
+    }
+    Navigator.pop(context, png);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: ArgonColors.background,
+      appBar: AppBar(title: Text(widget.titre)),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(widget.resume,
+                  style: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 12),
+              Expanded(child: SignaturePad(controller: _pad, height: null)),
+              const SizedBox(height: 12),
+              Row(children: [
+                OutlinedButton.icon(
+                  onPressed: () => setState(_pad.effacer),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Effacer'),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _enCours ? null : _valider,
+                    icon: const Icon(Icons.check_rounded),
+                    label: const Text('Valider'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: ArgonColors.success,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                  ),
+                ),
+              ]),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
