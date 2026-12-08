@@ -194,83 +194,6 @@ class _VentesScreenState extends State<VentesScreen> {
     await PanierService.effacer();
   }
 
-  Future<void> _continuerFacture() async {
-    try {
-      final ventes = await _db.getVentes();
-      if (!mounted || ventes.isEmpty) return;
-      
-      final ventsRecentes = ventes.reversed.take(10).toList();
-      
-      final selected = await showDialog<int>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Continuer une facture'),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: ventsRecentes.length,
-              itemBuilder: (_, i) {
-                final v = ventsRecentes[i];
-                final clientId = v['client_id'] as int?;
-                final clientNom = _clients.firstWhere(
-                  (c) => c.id == clientId,
-                  orElse: () => Client(id: 0, nom: 'Sans client', telephone: ''),
-                ).nom;
-                return ListTile(
-                  title: Text('#${(v['id'] as int).toString().padLeft(4, '0')}'),
-                  subtitle: Text('$clientNom • ${v['total']} Ar'),
-                  onTap: () => Navigator.pop(ctx, v['id'] as int),
-                );
-              },
-            ),
-          ),
-        ),
-      );
-      
-      if (selected == null || !mounted) return;
-      
-      final lignes = await _db.getLignesVente(selected);
-      if (lignes.isEmpty) {
-        showArgonSnackbar(context, 'Facture vide', isError: true);
-        return;
-      }
-      
-      final vente = ventes.firstWhere((v) => v['id'] == selected);
-      final clientId = vente['client_id'] as int?;
-      final client = _clients.firstWhere(
-        (c) => c.id == clientId,
-        orElse: () => Client(id: 0, nom: 'Sans client', telephone: ''),
-      );
-      
-      setState(() {
-        _panier.clear();
-        for (final l in lignes) {
-          _panier.add(_PanierLigne(
-            articleId: l['article_id'] as int,
-            articleNom: _articles
-                .firstWhere((a) => a.id == l['article_id'],
-                    orElse: () =>
-                        Article(id: 0, nom: 'N/A', prixVente: 0, prixAchat: 0, unite: '', quantite: 0))
-                .nom,
-            quantite: (l['quantite'] as num).toDouble(),
-            prixUnitaire: (l['prix_unitaire'] as num).toDouble(),
-            unite: l['unite'] as String? ?? '',
-            facteur: (l['facteur'] as num?)?.toDouble() ?? 1.0,
-          ));
-        }
-        _client = client.id != 0 ? client : null;
-        if (_client != null) _clientCtrl.text = _client!.nom;
-        _remise = (vente['remise'] as num?)?.toDouble() ?? 0;
-        _modePaiement = vente['mode_paiement'] as String? ?? 'espece';
-        _avecNifstat = (vente['avec_nifstat'] as int? ?? 0) == 1;
-      });
-      showArgonSnackbar(context, '✅ Facture #${selected.toString().padLeft(4, '0')} chargée', isSuccess: true);
-    } catch (e) {
-      showArgonSnackbar(context, 'Erreur: $e', isError: true);
-    }
-  }
-
   void _filterArticles(String q) => setState(() {
     _filtered = q.isEmpty
         ? _articles
@@ -347,7 +270,7 @@ class _VentesScreenState extends State<VentesScreen> {
       if (_indexEnEdition != null) {
         _panier[_indexEnEdition!] = _PanierLigne(
           articleId: _selectedArticle!.id!,
-          reference: _selectedArticle!.nom,
+          articleNom: _selectedArticle!.nom,
           unite: _selectedArticle!.uniteNom ?? 'u',
           quantite: qte,
           prixUnitaire: _selectedArticle!.prixVente,
@@ -358,7 +281,7 @@ class _VentesScreenState extends State<VentesScreen> {
         if (idx >= 0) {
           _panier[idx] = _PanierLigne(
             articleId: _selectedArticle!.id!,
-            reference: _selectedArticle!.nom,
+            articleNom: _selectedArticle!.nom,
             unite: _selectedArticle!.uniteNom ?? _panier[idx].unite,
             quantite: _panier[idx].quantite + qte,
             prixUnitaire: _selectedArticle!.prixVente,
@@ -367,7 +290,7 @@ class _VentesScreenState extends State<VentesScreen> {
           _panier.add(
             _PanierLigne(
               articleId: _selectedArticle!.id!,
-              reference: _selectedArticle!.nom,
+              articleNom: _selectedArticle!.nom,
               unite: _selectedArticle!.uniteNom ?? 'u',
               quantite: qte,
               prixUnitaire: _selectedArticle!.prixVente,
@@ -426,7 +349,6 @@ class _VentesScreenState extends State<VentesScreen> {
         'quantite': l.quantite,
         'prix_unitaire': l.prixUnitaire,
         'remise': 0.0,
-        'unite': l.unite,
         'facteur': l.facteur,
       })
           .toList();
@@ -548,31 +470,32 @@ class _VentesScreenState extends State<VentesScreen> {
         appBar: _buildAppBar(),
         body: _loading
             ? const Center(
-          child: CircularProgressIndicator(color: ArgonColors.primary),
-        )
+                child: CircularProgressIndicator(color: ArgonColors.primary),
+              )
             : Column(
-          children: [
-            _buildHeader(),
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  _buildHeader(),
                   Expanded(
-                    flex: panneauOuvert ? 6 : 10,
-                    child: _buildTableau(),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: panneauOuvert ? 6 : 10,
+                          child: _buildTableau(),
+                        ),
+                        if (panneauOuvert)
+                          Expanded(
+                            flex: 4,
+                            child: _showSearch
+                                ? _buildPanneauRecherche()
+                                : _buildPanneauForm(),
+                          ),
+                      ],
+                    ),
                   ),
-                  if (panneauOuvert)
-                    Expanded(
-                    flex: 4,
-                    child: _showSearch
-                        ? _buildPanneauRecherche()
-                        : _buildPanneauForm(),
-                  ),
-              ],
-            ),
-          ),
-          _buildFooter(),
-        ],
+                  _buildFooter(),
+                ],
+              ),
       ),
     );
   }
@@ -584,7 +507,11 @@ class _VentesScreenState extends State<VentesScreen> {
         IconButton(
           icon: const Icon(Icons.history_rounded, color: Colors.white),
           tooltip: 'Continuer une facture',
-          onPressed: _continuerFacture,
+          onPressed: () => showArgonSnackbar(
+            context,
+            'Continuation de facture temporairement indisponible.',
+            isError: true,
+          ),
         ),
         if (_panier.isNotEmpty) ...[
           IconButton(
@@ -1553,8 +1480,7 @@ class _VentesScreenState extends State<VentesScreen> {
           ),
         ],
       ),
-      ),
-    );  // fermer WillPopScope
+    );
   }
 }
 
