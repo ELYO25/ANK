@@ -22,7 +22,7 @@ class DatabaseHelper {
     final path   = join(dbPath, fileName);
     return await openDatabase(
       path,
-      version:   9,
+      version:   10,
       onCreate:  _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -97,6 +97,9 @@ class DatabaseHelper {
       try { await db.execute('ALTER TABLE paies ADD COLUMN motif TEXT'); } catch (_) {}
       try { await db.execute('ALTER TABLE compte_employe ADD COLUMN signature BLOB'); } catch (_) {}
     }
+    if (oldVersion < 10) {
+      try { await db.execute('ALTER TABLE ventes ADD COLUMN avec_nifstat INTEGER DEFAULT 0'); } catch (_) {}
+    }
   }
 
   Future<void> _createDB(Database db, int version) async {
@@ -133,6 +136,7 @@ class DatabaseHelper {
       montant_paye REAL DEFAULT 0, mode_paiement TEXT DEFAULT 'especes',
       statut TEXT DEFAULT 'payee',
       date_vente TEXT DEFAULT (datetime('now')),
+      avec_nifstat INTEGER DEFAULT 0,
       FOREIGN KEY (client_id) REFERENCES clients(id))''');
 
     await db.execute('''CREATE TABLE IF NOT EXISTS lignes_vente (

@@ -12,6 +12,7 @@ import '../widgets/argon_card.dart';
 import '../widgets/argon_drawer.dart';
 import '../widgets/argon_bottom_nav.dart';
 import '../services/panier_service.dart';
+import '../services/entreprise_service.dart';
 
 class VentesScreen extends StatefulWidget {
   const VentesScreen({super.key});
@@ -37,6 +38,9 @@ class _VentesScreenState extends State<VentesScreen> {
 
   Client? _client;
   String _modePaiement = 'especes';
+  bool _avecNifstat = false;
+  String _nif = '';
+  String _stat = '';
   double _remise = 0;
   bool _loading = true;
   bool _saving = false;
@@ -63,7 +67,57 @@ class _VentesScreenState extends State<VentesScreen> {
   void initState() {
     super.initState();
     _load();
+    _chargerNifstat();
     _restaurerPanier();
+  }
+
+  Future<void> _chargerNifstat() async {
+    final e = await EntrepriseService.charger();
+    if (mounted) setState(() { _nif = e.nif; _stat = e.stat; });
+  }
+
+  Future<void> _modifierNifstat() async {
+    final nifCtrl  = TextEditingController(text: _nif);
+    final statCtrl = TextEditingController(text: _stat);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('NIF / STAT de l\'entreprise'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nifCtrl,
+              decoration: const InputDecoration(labelText: 'NIF'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: statCtrl,
+              decoration: const InputDecoration(labelText: 'STAT'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await EntrepriseService.sauvegarder(nif: nifCtrl.text, stat: statCtrl.text);
+      if (mounted) {
+        setState(() { _nif = nifCtrl.text.trim(); _stat = statCtrl.text.trim(); });
+        showArgonSnackbar(context, 'NIF / STAT enregistrés', isSuccess: true);
+      }
+    }
+    nifCtrl.dispose();
+    statCtrl.dispose();
   }
 
   @override
@@ -135,6 +189,7 @@ class _VentesScreenState extends State<VentesScreen> {
       if (_client != null) _clientCtrl.text = _client!.nom;
       _remise = (sauvegarde['remise'] as num).toDouble();
       _modePaiement = sauvegarde['modePaiement'] as String;
+      _avecNifstat = sauvegarde['avecNifstat'] as bool? ?? false;
     });
     await PanierService.effacer();
   }
@@ -208,6 +263,7 @@ class _VentesScreenState extends State<VentesScreen> {
         if (_client != null) _clientCtrl.text = _client!.nom;
         _remise = (vente['remise'] as num?)?.toDouble() ?? 0;
         _modePaiement = vente['mode_paiement'] as String? ?? 'espece';
+        _avecNifstat = (vente['avec_nifstat'] as int? ?? 0) == 1;
       });
       showArgonSnackbar(context, '✅ Facture #${selected.toString().padLeft(4, '0')} chargée', isSuccess: true);
     } catch (e) {
@@ -362,6 +418,7 @@ class _VentesScreenState extends State<VentesScreen> {
         'montant_paye': _modePaiement == 'credit' ? 0 : _total,
         'mode_paiement': _modePaiement,
         'statut': _modePaiement == 'credit' ? 'credit' : 'payee',
+        'avec_nifstat': _avecNifstat ? 1 : 0,
       };
       final lignes = _panier
           .map((l) => {
@@ -384,6 +441,7 @@ class _VentesScreenState extends State<VentesScreen> {
       final totalCopy = _total;
       final remiseCopy = _remise;
       final modeCopy = _modePaiement;
+      final nifstatCopy = _avecNifstat;
 
       if (mounted) {
         setState(() {
@@ -393,6 +451,7 @@ class _VentesScreenState extends State<VentesScreen> {
           _clientCtrl.clear();
           _saving = false;
           _numFacture++;
+          _avecNifstat = false;
           _closePanneau();
         });
         showArgonSnackbar(context, '✅ Vente validée !', isSuccess: true);
@@ -411,6 +470,8 @@ class _VentesScreenState extends State<VentesScreen> {
               remise: remiseCopy,
               mode: modeCopy,
               dateFmt: _dateFmt,
+              nif: nifstatCopy ? _nif : null,
+              stat: nifstatCopy ? _stat : null,
             ),
           );
         }
@@ -449,6 +510,8 @@ class _VentesScreenState extends State<VentesScreen> {
         remise: _remise,
         mode: _modePaiement,
         dateFmt: _dateFmt,
+        nif: _avecNifstat ? _nif : null,
+        stat: _avecNifstat ? _stat : null,
       ),
     );
   }
@@ -473,6 +536,7 @@ class _VentesScreenState extends State<VentesScreen> {
             clientNom: _client?.nom ?? '',
             remise: _remise,
             modePaiement: _modePaiement,
+            avecNifstat: _avecNifstat,
           );
         }
         return true;
@@ -1356,6 +1420,34 @@ class _VentesScreenState extends State<VentesScreen> {
                   ),
                 ),
               ),
+              const SizedBox(width: 12),
+              InkWell(
+                onTap: () => setState(() => _avecNifstat = !_avecNifstat),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Checkbox(
+                      value: _avecNifstat,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      activeColor: ArgonColors.primary,
+                      onChanged: (v) => setState(() => _avecNifstat = v ?? false),
+                    ),
+                    const Text(
+                      'NIF/STAT',
+                      style: TextStyle(fontSize: 12, color: ArgonColors.dark),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.edit_outlined, size: 16, color: ArgonColors.secondary),
+                tooltip: 'Modifier NIF / STAT',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(),
+                padding: const EdgeInsets.all(4),
+                onPressed: _modifierNifstat,
+              ),
               const Spacer(),
               Text(
                 '${_panier.length} article(s)',
@@ -1494,6 +1586,8 @@ class _ImpressionSheet extends StatefulWidget {
   final double remise;
   final String mode;
   final DateFormat dateFmt;
+  final String? nif;
+  final String? stat;
 
   const _ImpressionSheet({
     required this.venteId,
@@ -1503,6 +1597,8 @@ class _ImpressionSheet extends StatefulWidget {
     required this.remise,
     required this.mode,
     required this.dateFmt,
+    this.nif,
+    this.stat,
   });
 
   @override
@@ -1596,6 +1692,8 @@ class _ImpressionSheetState extends State<_ImpressionSheet> {
       children: [
         pw.Text('ANK GESTION', style: bold),
         pw.Text('Gestion Commerciale', style: normal),
+        if (widget.nif != null) pw.Text('NIF : ${widget.nif}', style: normal),
+        if (widget.stat != null) pw.Text('STAT : ${widget.stat}', style: normal),
         sep,
         pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -1686,6 +1784,8 @@ class _ImpressionSheetState extends State<_ImpressionSheet> {
                   'Application de Gestion Commerciale',
                   style: body.copyWith(color: grey),
                 ),
+                if (widget.nif != null) pw.Text('NIF : ${widget.nif}', style: sub),
+                if (widget.stat != null) pw.Text('STAT : ${widget.stat}', style: sub),
               ],
             ),
             pw.Column(

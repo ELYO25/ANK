@@ -8,6 +8,7 @@ class Vente {
   final String  modePaiement;
   final String  statut;
   final String? dateVente;
+  final bool    avecNifstat;
 
   const Vente({
     this.id,
@@ -19,6 +20,7 @@ class Vente {
     this.modePaiement = 'especes',
     this.statut       = 'payee',
     this.dateVente,
+    this.avecNifstat  = false,
   });
 
   factory Vente.fromMap(Map<String, dynamic> map) {
@@ -32,6 +34,7 @@ class Vente {
       modePaiement: map['mode_paiement'] as String? ?? 'especes',
       statut:       map['statut']        as String? ?? 'payee',
       dateVente:    map['date_vente']    as String?,
+      avecNifstat:  (map['avec_nifstat'] as int? ?? 0) == 1,
     );
   }
 

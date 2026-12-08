@@ -9,6 +9,7 @@ import '../models/vente.dart';
 import '../widgets/argon_card.dart';
 import '../widgets/argon_drawer.dart';
 import '../widgets/argon_bottom_nav.dart';
+import '../services/entreprise_service.dart';
 
 class HistoriqueScreen extends StatefulWidget {
   const HistoriqueScreen({super.key});
@@ -25,11 +26,16 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
 
   final _dateFmt = DateFormat('dd/MM/yyyy HH:mm', 'fr_FR');
   final _dFmt    = DateFormat('dd/MM/yyyy', 'fr_FR');
+  String _nif  = '';
+  String _stat = '';
 
   @override
   void initState() {
     super.initState();
     _load();
+    EntrepriseService.charger().then((e) {
+      if (mounted) setState(() { _nif = e.nif; _stat = e.stat; });
+    });
   }
 
   Future<void> _load() async {
@@ -132,6 +138,8 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
       children: [
         pw.Text('ANK GESTION', style: bold),
         pw.Text('Gestion Commerciale', style: normal),
+        if (v.avecNifstat) pw.Text('NIF : $_nif', style: normal),
+        if (v.avecNifstat) pw.Text('STAT : $_stat', style: normal),
         sep,
         pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
           pw.Text('Facture #${v.id.toString().padLeft(4, '0')}', style: small),
@@ -199,6 +207,8 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
             pw.Text('ANK GESTION', style: h1.copyWith(color: primary)),
             pw.Text('Application de Gestion Commerciale',
                 style: body.copyWith(color: grey)),
+            if (v.avecNifstat) pw.Text('NIF : $_nif', style: sub),
+            if (v.avecNifstat) pw.Text('STAT : $_stat', style: sub),
           ]),
           pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
             pw.Text('FACTURE', style: h2),
