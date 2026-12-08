@@ -22,7 +22,7 @@ class DatabaseHelper {
     final path   = join(dbPath, fileName);
     return await openDatabase(
       path,
-      version:   10,
+      version:   11,
       onCreate:  _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -100,6 +100,11 @@ class DatabaseHelper {
     if (oldVersion < 10) {
       try { await db.execute('ALTER TABLE ventes ADD COLUMN avec_nifstat INTEGER DEFAULT 0'); } catch (_) {}
     }
+    if (oldVersion < 11) {
+      await db.execute('ALTER TABLE ventes ADD COLUMN suite_de_id INTEGER REFERENCES ventes(id)');
+      await db.execute('ALTER TABLE ventes ADD COLUMN montant_precedent REAL NOT NULL DEFAULT 0');
+      await db.execute('CREATE UNIQUE INDEX ventes_suite_de_unique ON ventes(suite_de_id)');
+    }
   }
 
   Future<void> _createDB(Database db, int version) async {
@@ -137,7 +142,10 @@ class DatabaseHelper {
       statut TEXT DEFAULT 'payee',
       date_vente TEXT DEFAULT (datetime('now')),
       avec_nifstat INTEGER DEFAULT 0,
-      FOREIGN KEY (client_id) REFERENCES clients(id))''');
+      suite_de_id INTEGER, montant_precedent REAL NOT NULL DEFAULT 0,
+      FOREIGN KEY (client_id) REFERENCES clients(id),
+      FOREIGN KEY (suite_de_id) REFERENCES ventes(id))''');
+    await db.execute('CREATE UNIQUE INDEX ventes_suite_de_unique ON ventes(suite_de_id)');
 
     await db.execute('''CREATE TABLE IF NOT EXISTS lignes_vente (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -415,32 +423,50 @@ class DatabaseHelper {
       Map<String, dynamic> vente,
       List<Map<String, dynamic>> lignes,
       ) async {
-    final db      = await database;
-    final venteId = await db.insert('ventes', vente);
+    final db = await database;
+    return db.transaction((txn) async {
+      final parentId = vente['suite_de_id'] as int?;
+      if (parentId != null) {
+        final parents = await txn.query('ventes', where: 'id = ?', whereArgs: [parentId]);
+        if (parents.isEmpty) throw StateError('Facture précédente introuvable');
+        final parent = parents.single;
+        final previous = (parent['total'] as num).toDouble() +
+            (parent['montant_precedent'] as num).toDouble();
+        if (parent['client_id'] != vente['client_id'] ||
+            previous != (vente['montant_precedent'] as num).toDouble()) {
+          throw StateError('La facture précédente a changé. Sélectionnez-la à nouveau.');
+        }
+        final suites = await txn.query('ventes', columns: ['id'],
+            where: 'suite_de_id = ?', whereArgs: [parentId], limit: 1);
+        if (suites.isNotEmpty) {
+          throw StateError('Cette facture a déjà une suite. Sélectionnez la dernière facture.');
+        }
+      }
 
-    for (final ligne in lignes) {
-      final l         = Map<String, dynamic>.from(ligne);
-      final facteur   = (l['facteur'] as num?)?.toDouble() ?? 1.0;
-      final qteVendue = (l['quantite'] as num).toDouble();
-      final qteBase   = qteVendue * facteur;
-      final condNom   = l['conditionnement_nom'] ?? 'unité';
+      final venteId = await txn.insert('ventes', vente);
+      for (final ligne in lignes) {
+        final l = Map<String, dynamic>.from(ligne);
+        final facteur = (l['facteur'] as num?)?.toDouble() ?? 1.0;
+        final qteVendue = (l['quantite'] as num).toDouble();
+        l['vente_id'] = venteId;
+        l['facteur'] = facteur;
+        l['conditionnement_nom'] = l['conditionnement_nom'] ?? 'unité';
+        l['quantite_base'] = qteVendue * facteur;
+        await txn.insert('lignes_vente', l);
+      }
 
-      l['vente_id']            = venteId;
-      l['facteur']             = facteur;
-      l['conditionnement_nom'] = condNom;
-      l['quantite_base']       = qteBase;
-
-      await db.insert('lignes_vente', l);
-      // ✅ Plus de mise à jour du stock ni d'insertion mouvements_stock
-    }
-
-    if (vente['statut'] == 'credit' && vente['client_id'] != null) {
-      final reste = (vente['total'] as num).toDouble() -
-          (vente['montant_paye'] as num).toDouble();
-      if (reste > 0) await ajouterCredit(vente['client_id'], reste);
-    }
-
-    return venteId;
+      if (vente['statut'] == 'credit' && vente['client_id'] != null) {
+        final reste = (vente['total'] as num).toDouble() -
+            (vente['montant_paye'] as num).toDouble();
+        if (reste > 0) {
+          final count = await txn.rawUpdate(
+              'UPDATE clients SET solde_credit = COALESCE(solde_credit, 0) + ? WHERE id = ?',
+              [reste, vente['client_id']]);
+          if (count != 1) throw StateError('Client introuvable');
+        }
+      }
+      return venteId;
+    });
   }
 
   Future<List<Map<String, dynamic>>> getLignesVente(int venteId) async =>

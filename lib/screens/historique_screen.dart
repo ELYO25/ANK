@@ -9,6 +9,7 @@ import '../models/vente.dart';
 import '../widgets/argon_card.dart';
 import '../widgets/argon_drawer.dart';
 import '../widgets/argon_bottom_nav.dart';
+import '../widgets/facture_suite_pdf.dart';
 import '../services/entreprise_service.dart';
 
 class HistoriqueScreen extends StatefulWidget {
@@ -174,10 +175,16 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
               ]),
         pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
-              pw.Text('TOTAL:', style: bold),
+              pw.Text(v.suiteDeId == null ? 'TOTAL:' : 'Nouvelle vente:', style: bold),
               // ✅ Ariary
               pw.Text('${v.total.toStringAsFixed(0)} Ar', style: bold),
             ]),
+        ...buildSuiteFacturePdf(
+          suiteDeId: v.suiteDeId,
+          montantPrecedent: v.montantPrecedent,
+          montantNouveau: v.total,
+          style: normal,
+        ),
         sep,
         pw.Text('Mode: ${v.modePaiement}', style: normal),
         pw.SizedBox(height: 8),
@@ -307,11 +314,17 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
               pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
-                    pw.Text('TOTAL:', style: h3),
+                    pw.Text(v.suiteDeId == null ? 'TOTAL:' : 'Nouvelle vente:', style: h3),
                     // ✅ Ariary
                     pw.Text('${v.total.toStringAsFixed(0)} Ar',
                         style: h3.copyWith(color: primary)),
                   ]),
+              ...buildSuiteFacturePdf(
+                suiteDeId: v.suiteDeId,
+                montantPrecedent: v.montantPrecedent,
+                montantNouveau: v.total,
+                style: sub,
+              ),
             ]),
           ),
         ),
@@ -467,6 +480,9 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                   v.clientNom ?? 'Client de passage',
                   style: ArgonTextStyles.heading3.copyWith(fontSize: 13),
                 ),
+                if (v.suiteDeId != null)
+                  Text('Facture #${v.id} · Suite de #${v.suiteDeId}',
+                      style: ArgonTextStyles.caption),
                 Text(
                   v.dateVente != null
                       ? _dateFmt.format(DateTime.parse(v.dateVente!))
@@ -496,6 +512,9 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                   fontSize:   13,
                 ),
               ),
+              if (v.suiteDeId != null)
+                Text('Cumul : ${formatAriary(v.totalCumule)}',
+                    style: ArgonTextStyles.caption),
               if (isCredit)
                 Text(
                   'Reste: ${formatAriary(v.resteAPayer)}',
@@ -623,6 +642,14 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                         style: ArgonTextStyles.body),
                     Text('Mode: ${v.modePaiement}',
                         style: ArgonTextStyles.body),
+                    if (v.suiteDeId != null) ...[
+                      Text('Suite de la facture #${v.suiteDeId}',
+                          style: ArgonTextStyles.body),
+                      Text('Montant précédent : ${formatAriaryComplet(v.montantPrecedent)}',
+                          style: ArgonTextStyles.body),
+                      Text('Total cumulé : ${formatAriaryComplet(v.totalCumule)} (informatif)',
+                          style: ArgonTextStyles.body),
+                    ],
                     const SizedBox(height: 12),
                     ...items.map((l) => ListTile(
                       dense: true,

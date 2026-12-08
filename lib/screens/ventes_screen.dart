@@ -8,9 +8,11 @@ import '../core/theme.dart';
 import '../core/database.dart';
 import '../models/article.dart';
 import '../models/client.dart';
+import '../models/vente.dart';
 import '../widgets/argon_card.dart';
 import '../widgets/argon_drawer.dart';
 import '../widgets/argon_bottom_nav.dart';
+import '../widgets/facture_suite_pdf.dart';
 import '../services/panier_service.dart';
 import '../services/entreprise_service.dart';
 
@@ -45,6 +47,8 @@ class _VentesScreenState extends State<VentesScreen> {
   bool _loading = true;
   bool _saving = false;
   int _numFacture = 1;
+  int? _suiteDeId;
+  double _montantPrecedent = 0;
 
   final _dateFmt = DateFormat('dd/MM/yyyy HH:mm', 'fr_FR');
 
@@ -66,9 +70,13 @@ class _VentesScreenState extends State<VentesScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _initialiser();
     _chargerNifstat();
-    _restaurerPanier();
+  }
+
+  Future<void> _initialiser() async {
+    await _load();
+    if (mounted) await _restaurerPanier();
   }
 
   Future<void> _chargerNifstat() async {
@@ -190,8 +198,125 @@ class _VentesScreenState extends State<VentesScreen> {
       _remise = (sauvegarde['remise'] as num).toDouble();
       _modePaiement = sauvegarde['modePaiement'] as String;
       _avecNifstat = sauvegarde['avecNifstat'] as bool? ?? false;
+      _suiteDeId = sauvegarde['suiteDeId'] as int?;
+      _montantPrecedent =
+          (sauvegarde['montantPrecedent'] as num?)?.toDouble() ?? 0;
     });
-    await PanierService.effacer();
+  }
+
+  Future<void> _continuerFacture() async {
+    try {
+      final ventes = (await _db.getVentes()).map(Vente.fromMap).toList();
+      if (!mounted) return;
+      if (ventes.isEmpty) {
+        showArgonSnackbar(context, 'Aucune facture disponible', isError: true);
+        return;
+      }
+      final facturesContinuees = ventes
+          .where((v) => v.suiteDeId != null)
+          .map((v) => v.suiteDeId)
+          .toSet();
+      final parId = {for (final vente in ventes) vente.id: vente};
+      int? origine(Vente vente) {
+        final visites = <int>{};
+        while (vente.suiteDeId != null && visites.add(vente.id!)) {
+          final precedente = parId[vente.suiteDeId];
+          if (precedente == null) return vente.suiteDeId;
+          vente = precedente;
+        }
+        return vente.id;
+      }
+      String recherche = '';
+      final selection = await showDialog<Vente>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, actualiser) {
+            final filtre = ventes.where((v) =>
+                v.id.toString().contains(recherche) ||
+                (v.suiteDeId?.toString().contains(recherche) ?? false) ||
+                (origine(v)?.toString().contains(recherche) ?? false) ||
+                (v.clientNom ?? '').toLowerCase().contains(recherche.toLowerCase()))
+                .toList();
+            return AlertDialog(
+              title: const Text('Continuer une facture'),
+              content: SizedBox(
+                width: double.maxFinite,
+                height: 400,
+                child: Column(children: [
+                  TextField(
+                    decoration: const InputDecoration(
+                      labelText: 'Numéro ou client',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onChanged: (value) => actualiser(() => recherche = value.trim()),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: filtre.isEmpty
+                        ? const Center(child: Text('Aucune facture trouvée'))
+                        : ListView.builder(
+                            itemCount: filtre.length,
+                            itemBuilder: (_, i) {
+                              final vente = filtre[i];
+                              final continuee = facturesContinuees.contains(vente.id);
+                              return ListTile(
+                                enabled: !continuee,
+                                title: Text('Facture #${vente.id}'),
+                                subtitle: Text(
+                                  '${vente.clientNom ?? 'Client de passage'} · '
+                                  '${formatAriaryComplet(vente.totalCumule)}'
+                                  '${vente.suiteDeId == null ? '' : '\nSuite de #${vente.suiteDeId}'}'
+                                  '${vente.suiteDeId == null ? '' : ' · Origine #${origine(vente)}'}'
+                                  '${continuee ? '\nDéjà continuée : choisir sa dernière suite' : ''}',
+                                ),
+                                onTap: continuee ? null : () => Navigator.pop(ctx, vente),
+                              );
+                            },
+                          ),
+                  ),
+                ]),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+              ],
+            );
+          },
+        ),
+      );
+      if (selection == null || !mounted) return;
+      Client? client;
+      if (selection.clientId != null) {
+        for (final c in _clients) {
+          if (c.id == selection.clientId) {
+            client = c;
+            break;
+          }
+        }
+        if (client == null) {
+          showArgonSnackbar(context, 'Client de la facture introuvable', isError: true);
+          return;
+        }
+      }
+      final ok = await showArgonConfirm(
+        context,
+        title: 'Suite de la facture #${selection.id} ?',
+        message: 'Montant précédent : ${formatAriaryComplet(selection.totalCumule)}.\n'
+            'Les articles du panier seront les nouveaux articles de la suite. '
+            'La facture précédente restera inchangée.',
+        confirmLabel: 'Continuer',
+      );
+      if (ok != true || !mounted) return;
+      setState(() {
+        _suiteDeId = selection.id;
+        _montantPrecedent = selection.totalCumule;
+        _client = client;
+        _clientCtrl.text = client?.nom ?? '';
+        _showClientSearch = false;
+        _avecNifstat = selection.avecNifstat;
+      });
+    } catch (e) {
+      if (mounted) showArgonSnackbar(context, 'Erreur : $e', isError: true);
+    }
   }
 
   void _filterArticles(String q) => setState(() {
@@ -323,10 +448,16 @@ class _VentesScreenState extends State<VentesScreen> {
       );
       return;
     }
+    if (_suiteDeId != null && _total < 0) {
+      showArgonSnackbar(context, 'La remise dépasse le montant des nouveaux articles',
+          isError: true);
+      return;
+    }
     final ok = await showArgonConfirm(
       context,
       title: 'Valider la vente ?',
-      message: 'Total : ${formatAriaryComplet(_total)}\n'
+      message: '${_suiteDeId == null ? 'Total' : 'Nouvelle vente'} : ${formatAriaryComplet(_total)}\n'
+          '${_suiteDeId == null ? '' : 'Total cumulé informatif : ${formatAriaryComplet(_montantPrecedent + _total)}\nLe paiement choisi concerne uniquement la nouvelle vente.\n'}'
           'La vente sera enregistrée puis la page d\'impression s\'ouvrira.',
       confirmLabel: 'Valider',
       confirmColor: ArgonColors.success,
@@ -342,6 +473,8 @@ class _VentesScreenState extends State<VentesScreen> {
         'mode_paiement': _modePaiement,
         'statut': _modePaiement == 'credit' ? 'credit' : 'payee',
         'avec_nifstat': _avecNifstat ? 1 : 0,
+        if (_suiteDeId != null) 'suite_de_id': _suiteDeId,
+        if (_suiteDeId != null) 'montant_precedent': _montantPrecedent,
       };
       final lignes = _panier
           .map((l) => {
@@ -354,16 +487,22 @@ class _VentesScreenState extends State<VentesScreen> {
           .toList();
 
       final venteId = await _db.insertVente(vente, lignes);
-      
-      // Effacer le panier sauvegardé après validation réussie
-      await PanierService.effacer();
-      
+
       final panierCopy = List<_PanierLigne>.from(_panier);
       final clientCopy = _client;
       final totalCopy = _total;
       final remiseCopy = _remise;
       final modeCopy = _modePaiement;
       final nifstatCopy = _avecNifstat;
+      final suiteDeIdCopy = _suiteDeId;
+      final montantPrecedentCopy = _montantPrecedent;
+
+      String? erreurPanier;
+      try {
+        await PanierService.effacer();
+      } catch (e) {
+        erreurPanier = e.toString();
+      }
 
       if (mounted) {
         setState(() {
@@ -374,9 +513,19 @@ class _VentesScreenState extends State<VentesScreen> {
           _saving = false;
           _numFacture++;
           _avecNifstat = false;
+          _suiteDeId = null;
+          _montantPrecedent = 0;
           _closePanneau();
         });
-        showArgonSnackbar(context, '✅ Vente validée !', isSuccess: true);
+        if (erreurPanier == null) {
+          showArgonSnackbar(context, '✅ Vente validée !', isSuccess: true);
+        } else {
+          showArgonSnackbar(
+            context,
+            'Vente enregistrée, mais impossible d’effacer le panier sauvegardé : $erreurPanier',
+            isError: true,
+          );
+        }
         _load();
         if (mounted) {
           showModalBottomSheet(
@@ -394,6 +543,8 @@ class _VentesScreenState extends State<VentesScreen> {
               dateFmt: _dateFmt,
               nif: nifstatCopy ? _nif : null,
               stat: nifstatCopy ? _stat : null,
+              suiteDeId: suiteDeIdCopy,
+              montantPrecedent: montantPrecedentCopy,
             ),
           );
         }
@@ -434,6 +585,8 @@ class _VentesScreenState extends State<VentesScreen> {
         dateFmt: _dateFmt,
         nif: _avecNifstat ? _nif : null,
         stat: _avecNifstat ? _stat : null,
+        suiteDeId: _suiteDeId,
+        montantPrecedent: _montantPrecedent,
       ),
     );
   }
@@ -459,6 +612,8 @@ class _VentesScreenState extends State<VentesScreen> {
             remise: _remise,
             modePaiement: _modePaiement,
             avecNifstat: _avecNifstat,
+            suiteDeId: _suiteDeId,
+            montantPrecedent: _montantPrecedent,
           );
         }
         return true;
@@ -507,11 +662,7 @@ class _VentesScreenState extends State<VentesScreen> {
         IconButton(
           icon: const Icon(Icons.history_rounded, color: Colors.white),
           tooltip: 'Continuer une facture',
-          onPressed: () => showArgonSnackbar(
-            context,
-            'Continuation de facture temporairement indisponible.',
-            isError: true,
-          ),
+          onPressed: _loading || _saving ? null : _continuerFacture,
         ),
         if (_panier.isNotEmpty) ...[
           IconButton(
@@ -564,6 +715,7 @@ class _VentesScreenState extends State<VentesScreen> {
               children: [
                 TextField(
                   controller: _clientCtrl,
+                  enabled: _suiteDeId == null,
                   onChanged: (v) {
                     _filterClients(v);
                     setState(() => _showClientSearch = v.isNotEmpty);
@@ -1324,6 +1476,26 @@ class _VentesScreenState extends State<VentesScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (_suiteDeId != null)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Suite #$_suiteDeId · Précédent : ${formatAriaryComplet(_montantPrecedent)}'
+                    ' · Cumul : ${formatAriaryComplet(_montantPrecedent + _total)}',
+                    style: const TextStyle(fontSize: 11, color: ArgonColors.primary),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Annuler la suite de facture',
+                  icon: const Icon(Icons.close, size: 18),
+                  onPressed: () => setState(() {
+                    _suiteDeId = null;
+                    _montantPrecedent = 0;
+                  }),
+                ),
+              ],
+            ),
           const Divider(height: 1),
           const SizedBox(height: 6),
           Row(
@@ -1413,9 +1585,9 @@ class _VentesScreenState extends State<VentesScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'TOTAL',
-                      style: TextStyle(
+                    Text(
+                      _suiteDeId == null ? 'TOTAL' : 'NOUVELLE VENTE',
+                      style: const TextStyle(
                         color: ArgonColors.secondary,
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
@@ -1514,6 +1686,8 @@ class _ImpressionSheet extends StatefulWidget {
   final DateFormat dateFmt;
   final String? nif;
   final String? stat;
+  final int? suiteDeId;
+  final double montantPrecedent;
 
   const _ImpressionSheet({
     required this.venteId,
@@ -1525,6 +1699,8 @@ class _ImpressionSheet extends StatefulWidget {
     required this.dateFmt,
     this.nif,
     this.stat,
+    this.suiteDeId,
+    this.montantPrecedent = 0,
   });
 
   @override
@@ -1673,9 +1849,15 @@ class _ImpressionSheetState extends State<_ImpressionSheet> {
         pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
-            pw.Text('TOTAL:', style: bold),
+            pw.Text(widget.suiteDeId == null ? 'TOTAL:' : 'Nouvelle vente:', style: bold),
             pw.Text('${widget.total.toStringAsFixed(0)} Ar', style: bold),
           ],
+        ),
+        ...buildSuiteFacturePdf(
+          suiteDeId: widget.suiteDeId,
+          montantPrecedent: widget.montantPrecedent,
+          montantNouveau: widget.total,
+          style: normal,
         ),
         sep,
         pw.Text('Mode: ${widget.mode}', style: normal),
@@ -1844,12 +2026,18 @@ class _ImpressionSheetState extends State<_ImpressionSheet> {
                 pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
-                    pw.Text('TOTAL:', style: h3),
+                    pw.Text(widget.suiteDeId == null ? 'TOTAL:' : 'Nouvelle vente:', style: h3),
                     pw.Text(
                       '${widget.total.toStringAsFixed(0)} Ar',
                       style: h3.copyWith(color: primary),
                     ),
                   ],
+                ),
+                ...buildSuiteFacturePdf(
+                  suiteDeId: widget.suiteDeId,
+                  montantPrecedent: widget.montantPrecedent,
+                  montantNouveau: widget.total,
+                  style: sub,
                 ),
               ],
             ),

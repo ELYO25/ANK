@@ -13,6 +13,8 @@ class PanierService {
     required double remise,
     required String modePaiement,
     bool avecNifstat = false,
+    int? suiteDeId,
+    double montantPrecedent = 0,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     final donnees = {
@@ -23,6 +25,8 @@ class PanierService {
       'remise': remise,
       'modePaiement': modePaiement,
       'avecNifstat': avecNifstat,
+      'suiteDeId': suiteDeId,
+      'montantPrecedent': montantPrecedent,
       'timestamp': DateTime.now().toIso8601String(),
     };
     await prefs.setString(_cle, jsonEncode(donnees));

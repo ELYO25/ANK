@@ -9,6 +9,8 @@ class Vente {
   final String  statut;
   final String? dateVente;
   final bool    avecNifstat;
+  final int?    suiteDeId;
+  final double  montantPrecedent;
 
   const Vente({
     this.id,
@@ -21,6 +23,8 @@ class Vente {
     this.statut       = 'payee',
     this.dateVente,
     this.avecNifstat  = false,
+    this.suiteDeId,
+    this.montantPrecedent = 0,
   });
 
   factory Vente.fromMap(Map<String, dynamic> map) {
@@ -35,11 +39,14 @@ class Vente {
       statut:       map['statut']        as String? ?? 'payee',
       dateVente:    map['date_vente']    as String?,
       avecNifstat:  (map['avec_nifstat'] as int? ?? 0) == 1,
+      suiteDeId:    map['suite_de_id'] as int?,
+      montantPrecedent: (map['montant_precedent'] as num?)?.toDouble() ?? 0,
     );
   }
 
   bool   get estCredit   => statut == 'credit';
   double get resteAPayer => (total - montantPaye).clamp(0, double.infinity);
+  double get totalCumule => montantPrecedent + total;
 }
 
 class LigneVente {
