@@ -16,6 +16,9 @@ dependencies:
   sqflite: ^2.3.2
   path: ^1.9.0
 
+  # ── Stockage local ───────────────────────────────────────────
+  shared_preferences: ^2.2.0
+
   # ── UI & Graphiques ──────────────────────────────────────────
   fl_chart: ^0.68.0
   cupertino_icons: ^1.0.8
