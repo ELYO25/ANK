@@ -3,6 +3,7 @@ import '../core/theme.dart';
 import '../core/database.dart';
 import '../models/article.dart';
 import '../services/prevision_service.dart';
+import '../services/recherche_service.dart';
 import '../widgets/argon_card.dart';
 import '../widgets/argon_drawer.dart';
 import '../widgets/argon_bottom_nav.dart';
@@ -62,6 +63,8 @@ class _IaScreenState extends State<IaScreen>
 
   List<_PrevisionItem>  _previsions  = [];
   List<_TopArticleItem> _topArticles = [];
+  final _rechercheArticleCtrl = TextEditingController();
+  String _rechercheArticle = '';
   bool _loading = true;
 
   @override
@@ -74,6 +77,7 @@ class _IaScreenState extends State<IaScreen>
   @override
   void dispose() {
     _tabs.dispose();
+    _rechercheArticleCtrl.dispose();
     super.dispose();
   }
 
@@ -216,12 +220,12 @@ class _IaScreenState extends State<IaScreen>
 
   // ── PRÉVISIONS ──────────────────────────────────────────────
   Widget _buildPrevisions() {
-    if (_previsions.isEmpty) {
-      return const ArgonEmptyState(
-        icon:    Icons.insights_outlined,
-        message: 'Pas assez de données.\nFaites quelques ventes d\'abord.',
+    final previsionsFiltrees = _previsions.where((prevision) {
+      return RechercheService.correspond(
+        [prevision.article.nom, prevision.article.reference],
+        _rechercheArticle,
       );
-    }
+    }).toList();
     return Column(
       children: [
         ArgonCard(
@@ -242,7 +246,7 @@ class _IaScreenState extends State<IaScreen>
                             fontWeight: FontWeight.w700,
                             fontSize:   16)),
                     Text(
-                      '${_previsions.length} article(s) · Random Forest sur tout l\'historique',
+                      '${previsionsFiltrees.length}/${_previsions.length} article(s) · Random Forest sur tout l\'historique',
                       style: TextStyle(
                           color:    Colors.white.withValues(alpha: 0.7),
                           fontSize: 12),
@@ -253,12 +257,43 @@ class _IaScreenState extends State<IaScreen>
             ],
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+          child: TextField(
+            controller: _rechercheArticleCtrl,
+            onChanged: (value) => setState(() => _rechercheArticle = value),
+            decoration: InputDecoration(
+              hintText: 'Rechercher un article ou une référence',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _rechercheArticle.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Effacer la recherche',
+                      icon: const Icon(Icons.clear_rounded),
+                      onPressed: () {
+                        _rechercheArticleCtrl.clear();
+                        setState(() => _rechercheArticle = '');
+                      },
+                    ),
+              filled: true,
+              fillColor: Colors.white,
+              isDense: true,
+            ),
+          ),
+        ),
         Expanded(
-          child: ListView.builder(
+          child: previsionsFiltrees.isEmpty
+              ? ArgonEmptyState(
+                  icon: Icons.insights_outlined,
+                  message: _previsions.isEmpty
+                      ? 'Pas assez de données.\nFaites quelques ventes d\'abord.'
+                      : 'Aucun article ne correspond à cette recherche.',
+                )
+              : ListView.builder(
             padding:     const EdgeInsets.only(bottom: 80),
-            itemCount:   _previsions.length,
+            itemCount:   previsionsFiltrees.length,
             itemBuilder: (_, i) {
-              final p = _previsions[i];
+              final p = previsionsFiltrees[i];
               return ArgonCard(
                 padding: const EdgeInsets.all(14),
                 child: Column(

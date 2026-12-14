@@ -11,6 +11,7 @@ import '../widgets/argon_drawer.dart';
 import '../widgets/argon_bottom_nav.dart';
 import '../widgets/facture_suite_pdf.dart';
 import '../services/entreprise_service.dart';
+import '../services/recherche_service.dart';
 
 class HistoriqueScreen extends StatefulWidget {
   const HistoriqueScreen({super.key});
@@ -20,7 +21,9 @@ class HistoriqueScreen extends StatefulWidget {
 
 class _HistoriqueScreenState extends State<HistoriqueScreen> {
   final _db      = DatabaseHelper.instance;
+  final _rechercheCtrl = TextEditingController();
   List<Vente>    _ventes  = [];
+  String _recherche = '';
   bool           _loading = true;
   DateTime?      _dateDebut;
   DateTime?      _dateFin;
@@ -30,6 +33,13 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
   String _nif  = '';
   String _stat = '';
 
+  List<Vente> get _ventesFiltrees {
+    return _ventes.where((vente) => RechercheService.correspond(
+      [vente.clientNom, vente.id?.toString()],
+      _recherche,
+    )).toList();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -37,6 +47,12 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     EntrepriseService.charger().then((e) {
       if (mounted) setState(() { _nif = e.nif; _stat = e.stat; });
     });
+  }
+
+  @override
+  void dispose() {
+    _rechercheCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -68,8 +84,6 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
       _load();
     }
   }
-
-  double get _totalGeneral => _ventes.fold(0, (s, v) => s + v.total);
 
   // ─── Impression d'une vente spécifique ───────────────────────
   Future<void> _imprimerVente(Vente v, List<LigneVente> lignes) async {
@@ -355,6 +369,8 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final ventesFiltrees = _ventesFiltrees;
+    final totalGeneral = ventesFiltrees.fold<double>(0, (s, v) => s + v.total);
     return Scaffold(
       backgroundColor: ArgonColors.background,
       drawer:             const ArgonDrawer(currentIndex: 5),
@@ -362,6 +378,30 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
       appBar: AppBar(title: const Text('Historique des Ventes')),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+            child: TextField(
+              controller: _rechercheCtrl,
+              onChanged: (value) => setState(() => _recherche = value),
+              decoration: InputDecoration(
+                hintText: 'Rechercher par nom du client ou n° de facture',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _recherche.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Effacer la recherche',
+                        icon: const Icon(Icons.clear_rounded),
+                        onPressed: () {
+                          _rechercheCtrl.clear();
+                          setState(() => _recherche = '');
+                        },
+                      ),
+                filled: true,
+                fillColor: Colors.white,
+                isDense: true,
+              ),
+            ),
+          ),
           // Filtres dates
           ArgonCard(
             padding: const EdgeInsets.all(12),
@@ -390,12 +430,12 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Row(
               children: [
-                Text('${_ventes.length} vente(s)',
+                Text('${ventesFiltrees.length} facture(s)',
                     style: ArgonTextStyles.label),
                 const Spacer(),
                 // ✅ Ariary
                 Text(
-                  'Total: ${formatAriary(_totalGeneral)}',
+                  'Total: ${formatAriary(totalGeneral)}',
                   style: const TextStyle(
                     color:      ArgonColors.primary,
                     fontWeight: FontWeight.w600,
@@ -409,15 +449,15 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
           Expanded(
             child: _loading
                 ? const ArgonLoading()
-                : _ventes.isEmpty
+                : ventesFiltrees.isEmpty
                 ? const ArgonEmptyState(
               icon:    Icons.receipt_long_outlined,
-              message: 'Aucune vente trouvée',
+              message: 'Aucune facture ne correspond à cette recherche',
             )
                 : ListView.builder(
               padding:     const EdgeInsets.only(bottom: 80),
-              itemCount:   _ventes.length,
-              itemBuilder: (_, i) => _buildVenteTile(_ventes[i]),
+              itemCount:   ventesFiltrees.length,
+              itemBuilder: (_, i) => _buildVenteTile(ventesFiltrees[i]),
             ),
           ),
         ],
