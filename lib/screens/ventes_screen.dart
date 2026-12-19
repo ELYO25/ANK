@@ -13,6 +13,7 @@ import '../widgets/argon_card.dart';
 import '../widgets/argon_drawer.dart';
 import '../widgets/argon_bottom_nav.dart';
 import '../widgets/facture_suite_pdf.dart';
+import '../widgets/facture_article_pdf.dart';
 import '../services/panier_service.dart';
 import '../services/entreprise_service.dart';
 
@@ -33,6 +34,7 @@ class _VentesScreenState extends State<VentesScreen> {
   final _qteCtrl = TextEditingController();
   final _searchCtrl = TextEditingController();
   final _clientCtrl = TextEditingController();
+  final _commandeParCtrl = TextEditingController();
   List<Article> _filtered = [];
   List<Client> _filteredClients = [];
   bool _showSearch = false;
@@ -133,6 +135,7 @@ class _VentesScreenState extends State<VentesScreen> {
     _qteCtrl.dispose();
     _searchCtrl.dispose();
     _clientCtrl.dispose();
+    _commandeParCtrl.dispose();
     super.dispose();
   }
 
@@ -201,6 +204,7 @@ class _VentesScreenState extends State<VentesScreen> {
       _suiteDeId = sauvegarde['suiteDeId'] as int?;
       _montantPrecedent =
           (sauvegarde['montantPrecedent'] as num?)?.toDouble() ?? 0;
+      _commandeParCtrl.text = sauvegarde['commandePar'] as String? ?? '';
     });
   }
 
@@ -465,6 +469,7 @@ class _VentesScreenState extends State<VentesScreen> {
     if (ok != true || !mounted) return;
     setState(() => _saving = true);
     try {
+      final commandeParCopy = _commandeParCtrl.text.trim();
       final vente = {
         'client_id': _client?.id,
         'total': _total,
@@ -473,6 +478,7 @@ class _VentesScreenState extends State<VentesScreen> {
         'mode_paiement': _modePaiement,
         'statut': _modePaiement == 'credit' ? 'credit' : 'payee',
         'avec_nifstat': _avecNifstat ? 1 : 0,
+        'commande_par': commandeParCopy,
         if (_suiteDeId != null) 'suite_de_id': _suiteDeId,
         if (_suiteDeId != null) 'montant_precedent': _montantPrecedent,
       };
@@ -510,6 +516,7 @@ class _VentesScreenState extends State<VentesScreen> {
           _remise = 0;
           _client = null;
           _clientCtrl.clear();
+          _commandeParCtrl.clear();
           _saving = false;
           _numFacture++;
           _avecNifstat = false;
@@ -545,6 +552,7 @@ class _VentesScreenState extends State<VentesScreen> {
               stat: nifstatCopy ? _stat : null,
               suiteDeId: suiteDeIdCopy,
               montantPrecedent: montantPrecedentCopy,
+              commandePar: commandeParCopy,
             ),
           );
         }
@@ -587,6 +595,7 @@ class _VentesScreenState extends State<VentesScreen> {
         stat: _avecNifstat ? _stat : null,
         suiteDeId: _suiteDeId,
         montantPrecedent: _montantPrecedent,
+        commandePar: _commandeParCtrl.text.trim(),
       ),
     );
   }
@@ -614,6 +623,7 @@ class _VentesScreenState extends State<VentesScreen> {
             avecNifstat: _avecNifstat,
             suiteDeId: _suiteDeId,
             montantPrecedent: _montantPrecedent,
+            commandePar: _commandeParCtrl.text,
           );
         }
         return true;
@@ -822,13 +832,28 @@ class _VentesScreenState extends State<VentesScreen> {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Row(
+            child: Column(
               children: [
-                _modeBtn('especes', '💵 Espèces'),
-                const SizedBox(width: 4),
-                _modeBtn('credit', '💳 Crédit'),
-                const SizedBox(width: 4),
-                _modeBtn('mobile', '📱 Mobile'),
+                Row(
+                  children: [
+                    _modeBtn('especes', '💵 Espèces'),
+                    const SizedBox(width: 4),
+                    _modeBtn('credit', '💳 Crédit'),
+                    const SizedBox(width: 4),
+                    _modeBtn('mobile', '📱 Mobile'),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _commandeParCtrl,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Commande effectuée par',
+                    hintText: 'Nom (facultatif)',
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                  ),
+                ),
               ],
             ),
           ),
@@ -1688,6 +1713,7 @@ class _ImpressionSheet extends StatefulWidget {
   final String? stat;
   final int? suiteDeId;
   final double montantPrecedent;
+  final String commandePar;
 
   const _ImpressionSheet({
     required this.venteId,
@@ -1701,6 +1727,7 @@ class _ImpressionSheet extends StatefulWidget {
     this.stat,
     this.suiteDeId,
     this.montantPrecedent = 0,
+    this.commandePar = '',
   });
 
   @override
@@ -1808,6 +1835,8 @@ class _ImpressionSheetState extends State<_ImpressionSheet> {
           ],
         ),
         if (widget.client != null) pw.Text('Client: ${widget.client!.nom}', style: normal),
+        if (widget.commandePar.isNotEmpty)
+          pw.Text('Commande effectuée par : ${widget.commandePar}', style: normal),
         sep,
         pw.Row(
           children: [
@@ -1821,7 +1850,7 @@ class _ImpressionSheetState extends State<_ImpressionSheet> {
         ...widget.lignes.map(
               (l) => pw.Row(
             children: [
-              pw.Expanded(flex: 3, child: pw.Text(l.articleNom, style: normal)),
+              pw.Expanded(flex: 3, child: articleAvecCasePdf(l.articleNom, normal, taille: 7)),
               pw.Expanded(
                 flex: 2,
                 child: pw.Text('${_fmtQte(l.quantite)} ${l.unite}', style: normal),
@@ -1925,6 +1954,10 @@ class _ImpressionSheetState extends State<_ImpressionSheet> {
             pw.Text('Adresse: ${widget.client!.adresse}', style: sub),
           pw.SizedBox(height: 12),
         ],
+        if (widget.commandePar.isNotEmpty) ...[
+          pw.Text('Commande effectuée par : ${widget.commandePar}', style: body),
+          pw.SizedBox(height: 8),
+        ],
         pw.Container(
           decoration: pw.BoxDecoration(
             border: pw.Border.all(color: grey, width: 0.5),
@@ -1975,7 +2008,7 @@ class _ImpressionSheetState extends State<_ImpressionSheet> {
                   padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                   child: pw.Row(
                     children: [
-                      pw.Expanded(flex: 4, child: pw.Text(l.articleNom, style: body)),
+                      pw.Expanded(flex: 4, child: articleAvecCasePdf(l.articleNom, body)),
                       pw.Expanded(
                         flex: 2,
                         child: pw.Text('${_fmtQte(l.quantite)} ${l.unite}', style: body),

@@ -6,6 +6,16 @@ void main() {
     final vente = Vente.fromMap({'id': 2146, 'total': 100000});
     expect(vente.suiteDeId, isNull);
     expect(vente.totalCumule, 100000);
+    expect(vente.commandePar, isNull);
+  });
+
+  test('le nom de la personne ayant passé la commande est conservé', () {
+    final vente = Vente.fromMap({
+      'id': 2146,
+      'total': 100000,
+      'commande_par': 'Aina',
+    });
+    expect(vente.commandePar, 'Aina');
   });
 
   test('une suite conserve le montant précédent et le nouveau séparément', () {

@@ -11,6 +11,7 @@ class Vente {
   final bool    avecNifstat;
   final int?    suiteDeId;
   final double  montantPrecedent;
+  final String? commandePar;
 
   const Vente({
     this.id,
@@ -25,6 +26,7 @@ class Vente {
     this.avecNifstat  = false,
     this.suiteDeId,
     this.montantPrecedent = 0,
+    this.commandePar,
   });
 
   factory Vente.fromMap(Map<String, dynamic> map) {
@@ -41,6 +43,7 @@ class Vente {
       avecNifstat:  (map['avec_nifstat'] as int? ?? 0) == 1,
       suiteDeId:    map['suite_de_id'] as int?,
       montantPrecedent: (map['montant_precedent'] as num?)?.toDouble() ?? 0,
+      commandePar: map['commande_par'] as String?,
     );
   }
 

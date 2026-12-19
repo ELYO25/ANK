@@ -10,6 +10,7 @@ import '../widgets/argon_card.dart';
 import '../widgets/argon_drawer.dart';
 import '../widgets/argon_bottom_nav.dart';
 import '../widgets/facture_suite_pdf.dart';
+import '../widgets/facture_article_pdf.dart';
 import '../services/entreprise_service.dart';
 import '../services/recherche_service.dart';
 
@@ -162,6 +163,8 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
         ]),
         if (v.clientNom != null)
           pw.Text('Client: ${v.clientNom}', style: normal),
+        if (v.commandePar?.isNotEmpty == true)
+          pw.Text('Commande effectuée par : ${v.commandePar}', style: normal),
         sep,
         pw.Row(children: [
           pw.Expanded(flex: 3, child: pw.Text('Article', style: small)),
@@ -172,7 +175,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
         sep,
         ...lignes.map((l) => pw.Row(children: [
           pw.Expanded(flex: 3,
-              child: pw.Text(l.articleNom ?? '', style: normal)),
+              child: articleAvecCasePdf(l.articleNom ?? '', normal, taille: 7)),
           pw.Expanded(flex: 2,
               child: pw.Text('${_fmtQte(l.quantite)} ${l.unite ?? ''}'.trim(), style: normal)),
           pw.Expanded(flex: 2,
@@ -248,6 +251,10 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
               style: body.copyWith(fontWeight: pw.FontWeight.bold)),
           pw.SizedBox(height: 12),
         ],
+        if (v.commandePar?.isNotEmpty == true) ...[
+          pw.Text('Commande effectuée par : ${v.commandePar}', style: body),
+          pw.SizedBox(height: 8),
+        ],
         pw.Container(
           decoration: pw.BoxDecoration(
             border: pw.Border.all(color: grey, width: 0.5),
@@ -283,7 +290,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                     horizontal: 8, vertical: 5),
                 child: pw.Row(children: [
                   pw.Expanded(flex: 4,
-                      child: pw.Text(l.articleNom ?? '', style: body)),
+                      child: articleAvecCasePdf(l.articleNom ?? '', body)),
                   pw.Expanded(flex: 2,
                       child: pw.Text(
                           '${_fmtQte(l.quantite)} ${l.unite ?? ''}'.trim(),
@@ -682,6 +689,9 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                         style: ArgonTextStyles.body),
                     Text('Mode: ${v.modePaiement}',
                         style: ArgonTextStyles.body),
+                    if (v.commandePar?.isNotEmpty == true)
+                      Text('Commande effectuée par : ${v.commandePar}',
+                          style: ArgonTextStyles.body),
                     if (v.suiteDeId != null) ...[
                       Text('Suite de la facture #${v.suiteDeId}',
                           style: ArgonTextStyles.body),

@@ -22,7 +22,7 @@ class DatabaseHelper {
     final path   = join(dbPath, fileName);
     return await openDatabase(
       path,
-      version:   11,
+      version:   12,
       onCreate:  _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -105,6 +105,9 @@ class DatabaseHelper {
       await db.execute('ALTER TABLE ventes ADD COLUMN montant_precedent REAL NOT NULL DEFAULT 0');
       await db.execute('CREATE UNIQUE INDEX ventes_suite_de_unique ON ventes(suite_de_id)');
     }
+    if (oldVersion < 12) {
+      await db.execute('ALTER TABLE ventes ADD COLUMN commande_par TEXT');
+    }
   }
 
   Future<void> _createDB(Database db, int version) async {
@@ -143,6 +146,7 @@ class DatabaseHelper {
       date_vente TEXT DEFAULT (datetime('now')),
       avec_nifstat INTEGER DEFAULT 0,
       suite_de_id INTEGER, montant_precedent REAL NOT NULL DEFAULT 0,
+      commande_par TEXT,
       FOREIGN KEY (client_id) REFERENCES clients(id),
       FOREIGN KEY (suite_de_id) REFERENCES ventes(id))''');
     await db.execute('CREATE UNIQUE INDEX ventes_suite_de_unique ON ventes(suite_de_id)');
