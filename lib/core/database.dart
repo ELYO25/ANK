@@ -22,7 +22,7 @@ class DatabaseHelper {
     final path   = join(dbPath, fileName);
     return await openDatabase(
       path,
-      version:   12,
+      version:   13,
       onCreate:  _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -108,6 +108,9 @@ class DatabaseHelper {
     if (oldVersion < 12) {
       await db.execute('ALTER TABLE ventes ADD COLUMN commande_par TEXT');
     }
+    if (oldVersion < 13) {
+      await db.execute('ALTER TABLE lignes_vente ADD COLUMN controle INTEGER NOT NULL DEFAULT 0');
+    }
   }
 
   Future<void> _createDB(Database db, int version) async {
@@ -159,6 +162,7 @@ class DatabaseHelper {
       facteur REAL DEFAULT 1,
       conditionnement_nom TEXT DEFAULT 'unité',
       quantite_base REAL DEFAULT 0,
+      controle INTEGER NOT NULL DEFAULT 0,
       FOREIGN KEY (vente_id) REFERENCES ventes(id),
       FOREIGN KEY (article_id) REFERENCES articles(id))''');
 

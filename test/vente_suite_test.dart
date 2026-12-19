@@ -42,4 +42,15 @@ void main() {
     });
     expect(vente.totalCumule, 135000);
   });
+
+  test('le contrôle est relu pour chaque ligne, y compris les anciennes', () {
+    final ancienne = LigneVente.fromMap({'vente_id': 1, 'article_id': 1});
+    final controlee = LigneVente.fromMap({
+      'vente_id': 1,
+      'article_id': 2,
+      'controle': 1,
+    });
+    expect(ancienne.controle, isFalse);
+    expect(controlee.controle, isTrue);
+  });
 }

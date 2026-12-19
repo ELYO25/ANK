@@ -175,7 +175,8 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
         sep,
         ...lignes.map((l) => pw.Row(children: [
           pw.Expanded(flex: 3,
-              child: articleAvecCasePdf(l.articleNom ?? '', normal, taille: 7)),
+              child: articleAvecCasePdf(
+                  l.articleNom ?? '', normal, taille: 7, controle: l.controle)),
           pw.Expanded(flex: 2,
               child: pw.Text('${_fmtQte(l.quantite)} ${l.unite ?? ''}'.trim(), style: normal)),
           pw.Expanded(flex: 2,
@@ -290,7 +291,8 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                     horizontal: 8, vertical: 5),
                 child: pw.Row(children: [
                   pw.Expanded(flex: 4,
-                      child: articleAvecCasePdf(l.articleNom ?? '', body)),
+                      child: articleAvecCasePdf(
+                          l.articleNom ?? '', body, controle: l.controle)),
                   pw.Expanded(flex: 2,
                       child: pw.Text(
                           '${_fmtQte(l.quantite)} ${l.unite ?? ''}'.trim(),

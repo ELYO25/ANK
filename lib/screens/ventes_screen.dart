@@ -191,6 +191,7 @@ class _VentesScreenState extends State<VentesScreen> {
           prixUnitaire: (m['prix_unitaire'] as num).toDouble(),
           unite: m['unite'] as String,
           facteur: (m['facteur'] as num?)?.toDouble() ?? 1.0,
+          controle: m['controle'] as bool? ?? false,
         ));
       }
       _client = _clients.cast<Client?>().firstWhere(
@@ -489,6 +490,7 @@ class _VentesScreenState extends State<VentesScreen> {
         'prix_unitaire': l.prixUnitaire,
         'remise': 0.0,
         'facteur': l.facteur,
+        'controle': l.controle ? 1 : 0,
       })
           .toList();
 
@@ -615,6 +617,7 @@ class _VentesScreenState extends State<VentesScreen> {
               'prix_unitaire': l.prixUnitaire,
               'unite': l.unite,
               'facteur': l.facteur,
+              'controle': l.controle,
             }).toList(),
             clientId: _client?.id,
             clientNom: _client?.nom ?? '',
@@ -832,28 +835,13 @@ class _VentesScreenState extends State<VentesScreen> {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Column(
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    _modeBtn('especes', '💵 Espèces'),
-                    const SizedBox(width: 4),
-                    _modeBtn('credit', '💳 Crédit'),
-                    const SizedBox(width: 4),
-                    _modeBtn('mobile', '📱 Mobile'),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _commandeParCtrl,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Commande effectuée par',
-                    hintText: 'Nom (facultatif)',
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                  ),
-                ),
+                _modeBtn('especes', '💵 Espèces'),
+                const SizedBox(width: 4),
+                _modeBtn('credit', '💳 Crédit'),
+                const SizedBox(width: 4),
+                _modeBtn('mobile', '📱 Mobile'),
               ],
             ),
           ),
@@ -898,6 +886,7 @@ class _VentesScreenState extends State<VentesScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             children: [
+              const SizedBox(width: 32),
               const Expanded(
                 flex: 3,
                 child: Text(
@@ -1007,6 +996,19 @@ class _VentesScreenState extends State<VentesScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
         children: [
+          SizedBox(
+            width: 32,
+            child: Checkbox(
+              value: l.controle,
+              activeColor: ArgonColors.primary,
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              semanticLabel: 'Article ${l.articleNom} contrôlé',
+              onChanged: _saving ? null : (value) => setState(() {
+                _panier[i] = l.avecControle(value ?? false);
+              }),
+            ),
+          ),
           Expanded(
             flex: 3,
             child: Text(
@@ -1523,6 +1525,17 @@ class _VentesScreenState extends State<VentesScreen> {
             ),
           const Divider(height: 1),
           const SizedBox(height: 6),
+          TextField(
+            controller: _commandeParCtrl,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+              labelText: 'Commande effectuée par',
+              hintText: 'Nom (facultatif)',
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            ),
+          ),
+          const SizedBox(height: 6),
           Row(
             children: [
               const Text(
@@ -1688,6 +1701,7 @@ class _PanierLigne {
   final double quantite;
   final double prixUnitaire;
   final double facteur;
+  final bool controle;
 
   const _PanierLigne({
     required this.articleId,
@@ -1696,9 +1710,20 @@ class _PanierLigne {
     required this.quantite,
     required this.prixUnitaire,
     this.facteur = 1.0,
+    this.controle = false,
   });
 
   double get sousTotal => quantite * prixUnitaire;
+
+  _PanierLigne avecControle(bool controle) => _PanierLigne(
+    articleId: articleId,
+    articleNom: articleNom,
+    unite: unite,
+    quantite: quantite,
+    prixUnitaire: prixUnitaire,
+    facteur: facteur,
+    controle: controle,
+  );
 }
 
 class _ImpressionSheet extends StatefulWidget {
@@ -1850,7 +1875,8 @@ class _ImpressionSheetState extends State<_ImpressionSheet> {
         ...widget.lignes.map(
               (l) => pw.Row(
             children: [
-              pw.Expanded(flex: 3, child: articleAvecCasePdf(l.articleNom, normal, taille: 7)),
+              pw.Expanded(flex: 3, child: articleAvecCasePdf(
+                l.articleNom, normal, taille: 7, controle: l.controle)),
               pw.Expanded(
                 flex: 2,
                 child: pw.Text('${_fmtQte(l.quantite)} ${l.unite}', style: normal),
@@ -2008,7 +2034,8 @@ class _ImpressionSheetState extends State<_ImpressionSheet> {
                   padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                   child: pw.Row(
                     children: [
-                      pw.Expanded(flex: 4, child: articleAvecCasePdf(l.articleNom, body)),
+                      pw.Expanded(flex: 4, child: articleAvecCasePdf(
+                        l.articleNom, body, controle: l.controle)),
                       pw.Expanded(
                         flex: 2,
                         child: pw.Text('${_fmtQte(l.quantite)} ${l.unite}', style: body),

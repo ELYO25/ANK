@@ -8,7 +8,10 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await PanierService.sauvegarder(
       numFacture: 1,
-      lignes: [],
+      lignes: [
+        {'article_id': 1, 'controle': true},
+        {'article_id': 2, 'controle': false},
+      ],
       clientId: null,
       clientNom: '',
       remise: 0,
@@ -16,5 +19,8 @@ void main() {
       commandePar: 'Aina',
     );
     expect((await PanierService.charger())?['commandePar'], 'Aina');
+    final lignes = (await PanierService.charger())!['lignes'] as List;
+    expect(lignes[0]['controle'], isTrue);
+    expect(lignes[1]['controle'], isFalse);
   });
 }

@@ -61,6 +61,7 @@ class LigneVente {
   final double  quantite;
   final double  prixUnitaire;
   final double  remise;
+  final bool    controle;
 
   const LigneVente({
     this.id,
@@ -71,6 +72,7 @@ class LigneVente {
     required this.quantite,
     required this.prixUnitaire,
     this.remise = 0,
+    this.controle = false,
   });
 
   factory LigneVente.fromMap(Map<String, dynamic> map) {
@@ -83,6 +85,7 @@ class LigneVente {
       quantite:     (map['quantite']     as num?)?.toDouble() ?? 0,
       prixUnitaire: (map['prix_unitaire'] as num?)?.toDouble() ?? 0,
       remise:       (map['remise']        as num?)?.toDouble() ?? 0,
+      controle:     (map['controle'] as int? ?? 0) == 1,
     );
   }
 
