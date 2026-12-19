@@ -5,6 +5,7 @@ import 'core/theme.dart';
 import 'core/database.dart';
 import 'services/notification_service.dart';
 import 'screens/home_screen.dart';
+import 'widgets/confirmation_sortie.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,7 +31,7 @@ class AnkApp extends StatelessWidget {
       title:                      'ANK Gestion',
       debugShowCheckedModeBanner: false,
       theme:                      ArgonTheme.lightTheme,
-      home:                       const HomeScreen(),
+      home:                       const ConfirmationSortie(child: HomeScreen()),
     );
   }
 }
