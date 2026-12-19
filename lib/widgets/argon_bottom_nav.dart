@@ -4,6 +4,7 @@ import '../screens/ventes_screen.dart';
 import '../screens/clients_screen.dart';
 import '../core/theme.dart';
 import 'argon_card.dart';
+import 'confirmation_sortie.dart';
 
 class ArgonBottomNav extends StatelessWidget {
   final int currentIndex;
@@ -40,7 +41,7 @@ class ArgonBottomNav extends StatelessWidget {
     Navigator.pushReplacement(
       context,
       PageRouteBuilder(
-        pageBuilder:        (_, __, ___) => screen,
+        pageBuilder:        (_, __, ___) => ConfirmationSortie(child: screen),
         transitionDuration: const Duration(milliseconds: 200),
         transitionsBuilder: (_, anim, __, child) =>
             FadeTransition(opacity: anim, child: child),

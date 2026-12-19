@@ -9,6 +9,7 @@ import '../screens/notes_screen.dart';
 import '../screens/ia_screen.dart';
 import '../screens/salaires_screen.dart';
 import '../screens/sauvegarde_screen.dart';
+import 'confirmation_sortie.dart';
 
 class ArgonDrawer extends StatelessWidget {
   final int currentIndex;
@@ -57,7 +58,7 @@ class ArgonDrawer extends StatelessWidget {
     }
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => screen),
+      MaterialPageRoute(builder: (_) => ConfirmationSortie(child: screen)),
     );
   }
 
